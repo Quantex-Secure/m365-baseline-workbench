@@ -1,0 +1,11 @@
+<Project>
+  <!-- One place for the version and names used by the app, the tests and the installer. -->
+  <PropertyGroup>
+    <Version>1.3.2</Version>
+    <Product>M365 Baseline Workbench</Product>
+    <!-- Shown as the publisher in Windows "Installed apps". Override with -Manufacturer on build\Build-Installer.ps1. -->
+    <Company Condition="'$(Company)' == ''">Quantex Secure LLC</Company>
+    <Copyright>Copyright (c) 2026 Quantex Secure LLC. All rights reserved.</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

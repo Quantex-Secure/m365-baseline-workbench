@@ -1,0 +1,60 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <!--
+    Installs for all users. The wizard shows the licence agreement and then lets the person choose the folder,
+    because some organisations do not allow applications on the operating system drive. The default is under
+    Program Files, where the bundled scripts can only be changed by an administrator.
+    Unattended: msiexec /i <file>.msi INSTALLFOLDER="D:\Apps\M365 Baseline Workbench" /qn
+    UpgradeCode must never change: it is how a newer installer finds and replaces an older one.
+    Settings, sign-in caches, logs and restore journals live under each user's %LOCALAPPDATA%\M365Baseline and
+    are deliberately left alone by install, upgrade and uninstall.
+  -->
+  <Package Name="$(var.ProductName)" Manufacturer="$(var.Manufacturer)" Version="$(var.ProductVersion)"
+           UpgradeCode="6B0E0C4E-6B9D-4B55-9C1B-5A0D8C2F7A31" Scope="perMachine" Compressed="yes">
+    <SummaryInformation Description="Read, back up and compare a Microsoft 365 tenant to the CISA SCuBA baselines." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- An advertised shortcut to an .exe needs an icon whose Id ends in .exe, so it is taken from the app itself. -->
+    <Icon Id="AppIcon.exe" SourceFile="$(var.PublishDir)M365Baseline.Desktop.exe" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
+
+    <!-- Licence agreement page, then the install folder page. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <!-- The chosen folder is remembered, so an upgrade goes to the same place instead of back to the default. -->
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="FindInstallFolder" Root="HKLM" Key="Software\M365BaselineWorkbench" Name="InstallFolder" Type="raw" Bitness="always64" />
+    </Property>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="$(var.ProductName)" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="$(var.ProductName)">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="AppExe" />
+      <ComponentRef Id="RememberFolder" />
+    </Feature>
+
+    <Component Id="RememberFolder" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\M365BaselineWorkbench" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+    </Component>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PublishDir)**">
+        <Exclude Files="$(var.PublishDir)M365Baseline.Desktop.exe" />
+        <Exclude Files="$(var.PublishDir)**\*.pdb" />
+      </Files>
+    </ComponentGroup>
+
+    <Component Id="AppExe" Directory="INSTALLFOLDER">
+      <File Id="AppExeFile" Source="$(var.PublishDir)M365Baseline.Desktop.exe" KeyPath="yes">
+        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="$(var.ProductName)"
+                  Description="Read, back up and compare a Microsoft 365 tenant to SCuBA"
+                  WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.exe" Advertise="yes" />
+      </File>
+    </Component>
+  </Package>
+</Wix>

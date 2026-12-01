@@ -1,0 +1,19 @@
+<Project Sdk="WixToolset.Sdk/6.0.2">
+
+  <!--
+    Builds the customer installer (MSI). Not part of M365Baseline.sln: run build\Build-Installer.ps1, which
+    publishes the app to PublishDir first. Version, Product and Company come from ..\Directory.Build.props.
+  -->
+  <PropertyGroup>
+    <OutputName>M365BaselineWorkbench-$(Version)-x64</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildThisFileDirectory)..\dist\app\</PublishDir>
+    <DefineConstants>ProductVersion=$(Version);ProductName=$(Product);Manufacturer=$(Company);PublishDir=$(PublishDir)</DefineConstants>
+  </PropertyGroup>
+
+  <!-- The wizard pages: licence agreement, then install folder. -->
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="6.0.2" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,43 @@
+M365 Baseline Workbench includes or uses the following third-party software.
+
+Included in the installer
+-------------------------
+
+.NET runtime and Windows Desktop runtime (WPF)
+  Copyright (c) .NET Foundation and Contributors. MIT License.
+  https://github.com/dotnet/runtime  https://github.com/dotnet/wpf
+
+Microsoft Authentication Library for .NET (Microsoft.Identity.Client,
+Microsoft.Identity.Client.Extensions.Msal) and Microsoft.IdentityModel.Abstractions
+  Copyright (c) Microsoft Corporation. MIT License.
+  https://github.com/AzureAD/microsoft-authentication-library-for-dotnet
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Not included; installed separately by the person using the app
+--------------------------------------------------------------
+
+ScubaGear, by the Cybersecurity and Infrastructure Security Agency (CISA)
+  https://github.com/cisagov/ScubaGear
+  The app runs ScubaGear when it is installed and shows its results. It is not affiliated with or
+  endorsed by CISA.
+
+ExchangeOnlineManagement, MicrosoftTeams and Microsoft.Graph PowerShell modules, by Microsoft
+  Installed from the PowerShell Gallery under their own licence terms.
+
+The installer is built with the WiX Toolset (https://wixtoolset.org). WiX is not included in it.

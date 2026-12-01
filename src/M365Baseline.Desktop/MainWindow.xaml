@@ -1,0 +1,43 @@
+<Window x:Class="M365Baseline.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="M365 Baseline Workbench" Width="1440" Height="920" MinWidth="1120" MinHeight="740" Background="{StaticResource AppBackground}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Foreground="{StaticResource Ink}" WindowStartupLocation="CenterScreen"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="236"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Background="{StaticResource SidebarBackground}" Padding="14,22,14,16">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Border BorderBrush="#243443" BorderThickness="0,1,0,0" Margin="0,0,0,10"/>
+                    <Button x:Name="OpenLogButton" Style="{StaticResource SidebarAction}" Tag="&#xE7C3;" Content="Open today's log" Click="OpenLog_Click" ToolTip="Every run and every error, in full"/>
+                    <Button x:Name="OpenLogFolderButton" Style="{StaticResource SidebarAction}" Tag="&#xE8B7;" Content="Open log folder" Click="OpenLogFolder_Click"/>
+                    <Border Background="{StaticResource SidebarHover}" CornerRadius="8" Padding="12,10" Margin="0,10,0,10">
+                        <DockPanel>
+                            <Border x:Name="AccountDot" DockPanel.Dock="Left" Width="9" Height="9" CornerRadius="5" Background="#7F93A3" Margin="0,5,10,0" VerticalAlignment="Top"/>
+                            <StackPanel>
+                                <TextBlock x:Name="AccountText" Foreground="{StaticResource SidebarText}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                <TextBlock x:Name="TenantText" Foreground="{StaticResource SidebarMuted}" TextTrimming="CharacterEllipsis" FontSize="11" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock x:Name="VersionText" Foreground="{StaticResource SidebarMuted}" FontSize="11" Margin="8,0,0,0"/>
+                </StackPanel>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="6,0,0,4">
+                        <Border x:Name="Logo" Width="30" Height="30" CornerRadius="7" Background="{StaticResource Accent}" Margin="0,0,10,0" MouseLeftButtonDown="Logo_Click">
+                            <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFont}" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="M365 Baseline" Foreground="White" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="Tagline" Text="Read, back up and compare to SCuBA" Foreground="{StaticResource SidebarMuted}" FontSize="12" Margin="6,6,0,24" TextWrapping="Wrap"/>
+                    <RadioButton x:Name="ConnectionNav" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE71B;" Content="Connection" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="ReadNav" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE8A5;" Content="Read tenant" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="BackupNav" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE74E;" Content="Back up tenant" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="ScubaNav" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE9D5;" Content="Compare to SCuBA" Checked="Nav_Checked"/>
+                    <Border BorderBrush="#243443" BorderThickness="0,1,0,0" Margin="6,10,6,10"/>
+                    <RadioButton x:Name="RestoreNav" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE898;" Content="Restore to new tenant" Checked="Nav_Checked" ToolTip="The only page that changes a tenant"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <ContentControl x:Name="PageHost" Grid.Column="1" Margin="30,26,30,22"/>
+    </Grid>
+</Window>

@@ -1,0 +1,52 @@
+<UserControl x:Class="M365Baseline.Desktop.ReadPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <TextBlock Text="Read the tenant" Style="{StaticResource PageTitle}"/>
+            <TextBlock Style="{StaticResource Hint}"
+                       Text="Tick the parts to read, then browse what the tenant has right now. Nothing is saved to disk and nothing in the tenant is changed. To keep a copy, use Back up tenant."/>
+        </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="390"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Card}" Padding="16,14,8,14">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Parts to read" Style="{StaticResource SectionTitle}"/>
+                    <ContentControl x:Name="PickerHost"/>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top">
+                        <Button x:Name="ReadButton" Content="Read selected" Click="Read_Click" Style="{StaticResource Primary}"/>
+                        <Button x:Name="CancelButton" Content="Cancel" Click="Cancel_Click" IsEnabled="False"/>
+                    </WrapPanel>
+                    <Border x:Name="StatusBanner" DockPanel.Dock="Top" Style="{StaticResource Banner}">
+                        <TextBlock x:Name="StatusText" Style="{StaticResource BannerText}"/>
+                    </Border>
+                    <DockPanel x:Name="IssuesPanel" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,12">
+                        <Button x:Name="CopyIssuesButton" DockPanel.Dock="Right" Content="Copy issues" Click="CopyIssues_Click" VerticalAlignment="Top" Margin="8,0,0,0"/>
+                        <TextBox x:Name="IssuesBox" Style="{StaticResource Log}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" MaxHeight="150" Background="{StaticResource WarningFill}"/>
+                    </DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <ComboBox x:Name="PartFilter" Width="250" Margin="0,0,10,0" SelectionChanged="Filter_Changed"/>
+                        <TextBox x:Name="SearchBox" Width="240" TextChanged="Filter_Changed" ToolTip="Search name, type or ID"/>
+                        <TextBlock x:Name="ShownText" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource InkSoft}"/>
+                    </WrapPanel>
+                    <Expander DockPanel.Dock="Bottom" Header="Activity" x:Name="LogExpander" Margin="0,12,0,0">
+                        <TextBox x:Name="LogBox" Style="{StaticResource Log}" Height="140"/>
+                    </Expander>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*" MinWidth="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="220"/></Grid.ColumnDefinitions>
+                        <DataGrid x:Name="ItemGrid" SelectionChanged="Item_Changed">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="3*" MinWidth="120" ElementStyle="{StaticResource Cell}"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="2*" MinWidth="90" ElementStyle="{StaticResource Cell}"/>
+                                <DataGridTextColumn Header="Part" Binding="{Binding Part}" Width="2*" MinWidth="80" ElementStyle="{StaticResource Cell}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBox x:Name="JsonBox" Grid.Column="2" Style="{StaticResource Log}" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>
