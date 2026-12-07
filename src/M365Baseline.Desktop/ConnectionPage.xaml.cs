@@ -38,11 +38,13 @@ public partial class ConnectionPage : UserControl
         TenantBox.Text = connection.TenantId; ClientBox.Text = connection.ClientId; CloudBox.SelectedItem = connection.Cloud;
     }
 
-    private GraphConnection Read()
+    /// <summary>The connection as entered, or null after naming the first field that is wrong and moving focus to it.</summary>
+    private GraphConnection? Read()
     {
-        var connection = new GraphConnection(TenantBox.Text.Trim(), ClientBox.Text.Trim(), (GraphCloud)(CloudBox.SelectedItem ?? GraphCloud.Global));
+        if (!Fields.IsId(TenantBox, "directory (tenant) ID", StatusText) || !Fields.IsId(ClientBox, "application (client) ID", StatusText)) return null;
+        var connection = new GraphConnection(Guid.Parse(TenantBox.Text.Trim()).ToString(), Guid.Parse(ClientBox.Text.Trim()).ToString(), (GraphCloud)(CloudBox.SelectedItem ?? GraphCloud.Global));
         connection.Validate();
-        return connection with { TenantId = Guid.Parse(connection.TenantId).ToString(), ClientId = Guid.Parse(connection.ClientId).ToString() };
+        return connection;
     }
 
     private void UpdateButtons()
@@ -63,19 +65,23 @@ public partial class ConnectionPage : UserControl
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        try { session.Store.Save(Read()); StatusText.Text = "Connection saved for your Windows account."; }
+        try { if (Read() is { } connection) { session.Store.Save(connection); StatusText.Text = "Connection saved for your Windows account."; } }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException) { StatusText.Text = ex.Message; }
     }
 
     private async void SignIn_Click(object sender, RoutedEventArgs e)
     {
         if (signIn is not null) return;
+        GraphConnection? connection;
+        try { connection = Read(); }
+        catch (InvalidDataException ex) { StatusText.Text = ex.Message; return; }
+        if (connection is null) return;
+        WorkFocus focus = default;
         try
         {
-            var connection = Read();
             session.Store.Save(connection);
             signIn = new CancellationTokenSource();
-            UpdateButtons();
+            focus = WorkFocus.Begin(this, CancelButton, UpdateButtons);
             StatusText.Text = "Complete sign-in in your browser…";
             await session.SignInAsync(connection, signIn.Token);
             session.Log.Write("Connection", $"Signed in as {session.AccountName} to tenant {connection.TenantId} ({connection.Cloud}), client {connection.ClientId}.");
@@ -91,13 +97,15 @@ public partial class ConnectionPage : UserControl
             StatusText.Text = ex is CryptographicException or MsalCachePersistenceException ? "The connection or sign-in cache could not be saved securely for this Windows user. " + ex.Message : ex.Message;
             session.Log.Error("Connection", ex);
         }
-        finally { signIn?.Dispose(); signIn = null; UpdateButtons(); }
+        finally { signIn?.Dispose(); signIn = null; focus.End(UpdateButtons, SignInButton); }
     }
 
     private async void SignOut_Click(object sender, RoutedEventArgs e)
     {
+        var focus = new FocusHandOff(SignOutButton); // signing out disables Sign out
         try { await session.SignOutAsync(); StatusText.Text = "Signed out. The saved connection is kept. Your browser's Microsoft session may still be signed in."; }
         catch (MsalException ex) { StatusText.Text = $"Sign-out failed ({ex.ErrorCode})."; }
+        focus.Settle(SignInButton, TenantBox);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => signIn?.Cancel();

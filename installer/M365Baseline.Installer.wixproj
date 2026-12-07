@@ -16,4 +16,12 @@
     <PackageReference Include="WixToolset.UI.wixext" Version="6.0.2" />
   </ItemGroup>
 
+  <!--
+    The install folder check and lock, embedded in the MSI (and so covered by its signature). The output folder
+    given for the MSI is not passed on, so the custom action's own files never land beside it.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="InstallerActions\InstallerActions.csproj" GlobalPropertiesToRemove="OutputPath;PublishDir" />
+  </ItemGroup>
+
 </Project>

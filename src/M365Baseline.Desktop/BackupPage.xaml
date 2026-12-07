@@ -10,24 +10,25 @@
             <Border Style="{StaticResource Card}" Padding="16,14,8,14">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="Parts to back up" Style="{StaticResource SectionTitle}"/>
-                    <ContentControl x:Name="PickerHost"/>
+                    <ContentControl x:Name="PickerHost" Focusable="False"/>
                 </DockPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource Card}">
-                <DockPanel>
-                    <WrapPanel DockPanel.Dock="Top">
+                <!-- Rows are in reading order, which is also the Tab order. -->
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <WrapPanel>
                         <Button x:Name="BackupButton" Content="Back up selected…" Click="Backup_Click" Style="{StaticResource Primary}"/>
-                        <Button x:Name="CancelButton" Content="Cancel" Click="Cancel_Click" IsEnabled="False"/>
+                        <Button x:Name="CancelButton" Content="_Cancel" Click="Cancel_Click" IsEnabled="False"/>
                         <Button x:Name="OpenFolderButton" Content="Open backup folder" Click="OpenFolder_Click" IsEnabled="False"/>
                     </WrapPanel>
-                    <Border x:Name="StatusBanner" DockPanel.Dock="Top" Style="{StaticResource Banner}">
+                    <Border x:Name="StatusBanner" Grid.Row="1" Style="{StaticResource Banner}">
                         <TextBlock x:Name="StatusText" Style="{StaticResource BannerText}"/>
                     </Border>
-                    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                        <TextBlock DockPanel.Dock="Top" Text="Activity" Style="{StaticResource FieldLabel}"/>
-                        <TextBox x:Name="LogBox" Style="{StaticResource Log}" Height="180"/>
-                    </DockPanel>
-                    <DataGrid x:Name="ResultGrid">
+                    <DataGrid x:Name="ResultGrid" Grid.Row="2" AutomationProperties.Name="Result of the backup, by part">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding Title}"/></Style>
+                        </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Part" Binding="{Binding Title}" Width="2*" MinWidth="170" ElementStyle="{StaticResource Cell}"/>
                             <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" Width="110" ElementStyle="{StaticResource Cell}"/>
@@ -35,7 +36,11 @@
                             <DataGridTextColumn Header="Not collected or skipped" Binding="{Binding IssueText}" Width="4*" MinWidth="220" ElementStyle="{StaticResource Cell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                </DockPanel>
+                    <DockPanel Grid.Row="3" Margin="0,12,0,0">
+                        <TextBlock x:Name="LogLabel" DockPanel.Dock="Top" Text="Activity" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="LogBox" Style="{StaticResource Log}" Height="180" AutomationProperties.LabeledBy="{Binding ElementName=LogLabel}"/>
+                    </DockPanel>
+                </Grid>
             </Border>
         </Grid>
     </DockPanel>

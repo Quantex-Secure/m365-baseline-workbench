@@ -40,4 +40,9 @@ ScubaGear, by the Cybersecurity and Infrastructure Security Agency (CISA)
 ExchangeOnlineManagement, MicrosoftTeams and Microsoft.Graph PowerShell modules, by Microsoft
   Installed from the PowerShell Gallery under their own licence terms.
 
-The installer is built with the WiX Toolset (https://wixtoolset.org). WiX is not included in it.
+The installer is built with the WiX Toolset (https://wixtoolset.org). The installer contains two
+WiX components that run its install-folder checks: the Deployment Tools Foundation library
+(WixToolset.Dtf.WindowsInstaller) and its custom action host. They are used during installation
+only and are not installed with the app.
+  Copyright (c) .NET Foundation and contributors. Microsoft Reciprocal License (MS-RL).
+  https://github.com/wixtoolset/wix

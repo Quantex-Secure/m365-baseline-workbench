@@ -70,10 +70,13 @@ public sealed class ConditionalAccessRestorer(GraphReader target, GraphWriter wr
             throw new InvalidDataException("This backup was taken from the tenant you are signed in to. Restore is for a different, new tenant; it does not write a backup back over its own tenant.");
         if (writer.Connection != target.Connection) throw new InvalidDataException("The reader and writer are not signed in to the same target tenant.");
 
-        var existingLocations = Names(await target.ReadAsync(GraphWriter.LocationsPath, ct));
+        var locationRows = await target.ReadAsync(GraphWriter.LocationsPath, ct);
         var existingStrengths = await target.ReadAsync(GraphWriter.StrengthsPath, ct);
         var existingContexts = (await target.ReadAsync(GraphWriter.ContextsPath, ct)).Select(c => Text(c["id"])).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var existingPolicies = Names(await target.ReadAsync(GraphWriter.PoliciesPath, ct));
+        var policyRows = await target.ReadAsync(GraphWriter.PoliciesPath, ct);
+        RefuseOwnTenant(backup, policyRows, locationRows, existingStrengths);
+        var existingLocations = Names(locationRows);
+        var existingPolicies = Names(policyRows);
         var items = new List<RestoreItem>();
         // Source ID -> the ID to use in the target: an existing object's ID, or a placeholder filled in after the create.
         var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -122,6 +125,22 @@ public sealed class ConditionalAccessRestorer(GraphReader target, GraphWriter wr
                 : new(PolicyKind, id, name, RestoreAction.Create, string.Join(" ", notes.Prepend($"Created in report-only mode (it was '{Text(policy["state"])}').")), body));
         }
         return new(backup.TenantId, targetTenant, items, references);
+    }
+
+    /// <summary>
+    /// A second check that does not rely on the backup's manifest, which anyone can edit: object IDs are unique to a
+    /// tenant, so a policy, named location or custom authentication strength that already exists here under the same
+    /// ID means the backup came from here. Built-in strengths have the same IDs in every tenant and are not counted.
+    /// </summary>
+    private static void RefuseOwnTenant(ConditionalAccessBackupFile backup, IEnumerable<JsonObject> policies, IEnumerable<JsonObject> locations, IEnumerable<JsonObject> strengths)
+    {
+        static IEnumerable<string> Ids(IEnumerable<JsonObject> rows) => rows.Select(r => Text(r["id"])).Where(id => id.Length > 0);
+        var here = Ids(policies).Concat(Ids(locations)).Concat(Ids(strengths.Where(s => Text(s["policyType"]) != "builtIn")))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var shared = Ids(backup.Policies).Concat(Ids(backup.Locations)).Concat(Ids(backup.Strengths)).FirstOrDefault(here.Contains);
+        if (shared is not null)
+            throw new InvalidDataException($"This backup appears to come from the tenant you are signed in to: object {shared} in it already exists here, and object IDs are unique to a tenant. " +
+                "Restore is for a different, new tenant; it does not write a backup back over its own tenant.");
     }
 
     private async Task<List<ReferenceChoice>> ChoicesAsync(ConditionalAccessBackupFile backup, IReadOnlyDictionary<string, string> decisions, CancellationToken ct)

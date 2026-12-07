@@ -170,8 +170,7 @@ public sealed class TenantCollector(GraphReader? graph, IScriptRunner scripts, s
     {
         var issues = new List<string>();
         // The export script writes files; they are loaded into memory and the working folder is removed again.
-        var folder = Path.Combine(Path.GetTempPath(), "m365baseline-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
+        var folder = WorkingFolders.Create();
         try
         {
             var request = new ScriptRequest(Path.Combine(scriptDirectory, BackupCatalog.ExportScript),

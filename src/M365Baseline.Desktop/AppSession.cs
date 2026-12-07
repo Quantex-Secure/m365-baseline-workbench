@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Http;
 using M365Baseline.Core;
+using Microsoft.Identity.Client;
 
 namespace M365Baseline.Desktop;
 
@@ -34,15 +35,48 @@ public sealed class AppSession(ConnectionStore? store = null) : IDisposable
         var signIn = await GraphAuthentication.CreateAsync(connection, Store.DirectoryPath);
         try { await signIn.SignInAsync(ct); }
         catch { signIn.Dispose(); throw; }
+        GraphToken token;
+        try { token = await signIn.GetTokenAsync(ct); }
+        catch { signIn.Dispose(); throw; }
+        var scopes = TokenScopes.Read(token.AccessToken);
+        await RefuseWritableAsync(signIn, connection, scopes);
         authentication = signIn;
         // Redirects are refused so a bearer token is never forwarded to another host.
         http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, DefaultProxyCredentials = System.Net.CredentialCache.DefaultCredentials }) { Timeout = RequestTimeout };
         var reader = new GraphReader(http, connection, signIn.GetTokenAsync);
-        var token = await signIn.GetTokenAsync(ct);
-        var capabilities = await ReadCapabilitiesAsync(reader, TokenScopes.Read(token.AccessToken), ct);
+        var capabilities = await ReadCapabilitiesAsync(reader, scopes, ct);
         InitialDomain = await ReadInitialDomainAsync(reader, ct);
         Use(reader, signIn.AccountName, capabilities);
     }
+
+    /// <summary>
+    /// The Connection page saves its sign-in, so it must only ever hold a read-only one. An app registration that can
+    /// write (the restore app, for example) is signed out again and its saved sign-in deleted before anything uses it.
+    /// Scopes that cannot be read from the token are logged and left to Graph, which enforces every request.
+    /// </summary>
+    public async Task RefuseWritableAsync(GraphAuthentication signIn, GraphConnection connection, IReadOnlySet<string>? scopes)
+    {
+        if (scopes is null)
+        {
+            Log.Write("Connection", "The permissions in the sign-in token could not be read, so they were not checked for write access.");
+            return;
+        }
+        var writable = TokenScopes.Writable(scopes);
+        if (writable.Count == 0) return;
+        try { await signIn.ForgetAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or MsalException)
+        {
+            Log.Write("Connection", $"ERROR the saved sign-in for client {connection.ClientId} could not be removed: {ex.Message}");
+            throw new InvalidOperationException(WritableMessage(connection, writable) + " " + ex.Message, ex);
+        }
+        Log.Write("Connection", $"Refused client {connection.ClientId}: it has write permissions ({string.Join(", ", writable)}). Signed out and its saved sign-in removed.");
+        throw new InvalidOperationException(WritableMessage(connection, writable));
+    }
+
+    public static string WritableMessage(GraphConnection connection, IReadOnlyList<string> writable) =>
+        $"The app registration {connection.ClientId} has permissions that can change the tenant ({string.Join(", ", writable)}). " +
+        "This page saves its sign-in for next time, so it only accepts a read-only app registration. You have been signed out and the saved sign-in was deleted." +
+        "Use the Restore page for that app registration, and enter the read-only one here.";
 
     private async Task<string> ReadInitialDomainAsync(GraphReader reader, CancellationToken ct)
     {

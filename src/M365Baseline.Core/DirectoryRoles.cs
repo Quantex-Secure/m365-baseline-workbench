@@ -100,4 +100,18 @@ public static class TokenScopes
         }
         catch (Exception ex) when (ex is FormatException or JsonException) { return null; }
     }
+
+    // Sign-in scopes that carry no Graph permission of their own.
+    private static readonly string[] SignInOnly = ["openid", "profile", "email", "offline_access"];
+
+    /// <summary>
+    /// The scopes that are not read-only. Only the sign-in scopes and permissions named Resource.Read,
+    /// Resource.Read.Qualifier, Resource.ReadBasic or Resource.ReadBasic.Qualifier count as read-only; anything else
+    /// (ReadWrite, Write, Manage, FullControl, Send, Create, AccessAsUser and names not seen before) is treated as able to write.
+    /// </summary>
+    public static IReadOnlyList<string> Writable(IEnumerable<string> scopes) =>
+        scopes.Where(scope => !SignInOnly.Contains(scope, StringComparer.OrdinalIgnoreCase) && !ReadOnly.IsMatch(scope)).Order(StringComparer.Ordinal).ToArray();
+
+    private static readonly System.Text.RegularExpressions.Regex ReadOnly =
+        new(@"\A(?!.*[Ww]rite)[A-Za-z0-9-]+\.(Read|ReadBasic)(\.[A-Za-z]+)?\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 }

@@ -10,42 +10,48 @@
             <Border Style="{StaticResource Card}" Padding="16,14,8,14">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="Parts to read" Style="{StaticResource SectionTitle}"/>
-                    <ContentControl x:Name="PickerHost"/>
+                    <ContentControl x:Name="PickerHost" Focusable="False"/>
                 </DockPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource Card}">
-                <DockPanel>
-                    <WrapPanel DockPanel.Dock="Top">
+                <!-- Rows are in reading order, which is also the Tab order. -->
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <WrapPanel>
                         <Button x:Name="ReadButton" Content="Read selected" Click="Read_Click" Style="{StaticResource Primary}"/>
-                        <Button x:Name="CancelButton" Content="Cancel" Click="Cancel_Click" IsEnabled="False"/>
+                        <Button x:Name="CancelButton" Content="_Cancel" Click="Cancel_Click" IsEnabled="False"/>
                     </WrapPanel>
-                    <Border x:Name="StatusBanner" DockPanel.Dock="Top" Style="{StaticResource Banner}">
+                    <Border x:Name="StatusBanner" Grid.Row="1" Style="{StaticResource Banner}">
                         <TextBlock x:Name="StatusText" Style="{StaticResource BannerText}"/>
                     </Border>
-                    <DockPanel x:Name="IssuesPanel" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,12">
-                        <Button x:Name="CopyIssuesButton" DockPanel.Dock="Right" Content="Copy issues" Click="CopyIssues_Click" VerticalAlignment="Top" Margin="8,0,0,0"/>
-                        <TextBox x:Name="IssuesBox" Style="{StaticResource Log}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" MaxHeight="150" Background="{StaticResource WarningFill}"/>
+                    <!-- Copy issues is declared first so it can dock right; TabIndex puts it after the box, as it is seen. -->
+                    <DockPanel x:Name="IssuesPanel" Grid.Row="2" Visibility="Collapsed" Margin="0,0,0,12" KeyboardNavigation.TabNavigation="Local">
+                        <Button x:Name="CopyIssuesButton" DockPanel.Dock="Right" Content="Copy issues" Click="CopyIssues_Click" VerticalAlignment="Top" Margin="8,0,0,0" KeyboardNavigation.TabIndex="1" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBox x:Name="IssuesBox" Style="{StaticResource Log}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" MaxHeight="150" Background="{DynamicResource WarningFill}" KeyboardNavigation.TabIndex="0" AutomationProperties.Name="What could not be read"/>
                     </DockPanel>
-                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <ComboBox x:Name="PartFilter" Width="250" Margin="0,0,10,0" SelectionChanged="Filter_Changed"/>
-                        <TextBox x:Name="SearchBox" Width="240" TextChanged="Filter_Changed" ToolTip="Search name, type or ID"/>
-                        <TextBlock x:Name="ShownText" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource InkSoft}"/>
+                    <WrapPanel Grid.Row="3" Margin="0,0,0,12">
+                        <StackPanel Margin="0,0,10,0"><TextBlock x:Name="PartFilterLabel" Text="Part" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="PartFilter" Width="250" SelectionChanged="Filter_Changed" AutomationProperties.LabeledBy="{Binding ElementName=PartFilterLabel}"/></StackPanel>
+                        <StackPanel><TextBlock x:Name="SearchLabel" Text="Search" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SearchBox" Width="240" TextChanged="Filter_Changed" ToolTip="Search name, type or ID" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}"/></StackPanel>
+                        <TextBlock x:Name="ShownText" VerticalAlignment="Bottom" Margin="12,0,0,7" Foreground="{DynamicResource InkSoft}"/>
                     </WrapPanel>
-                    <Expander DockPanel.Dock="Bottom" Header="Activity" x:Name="LogExpander" Margin="0,12,0,0">
-                        <TextBox x:Name="LogBox" Style="{StaticResource Log}" Height="140"/>
-                    </Expander>
-                    <Grid>
+                    <Grid Grid.Row="4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*" MinWidth="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*" MinWidth="220"/></Grid.ColumnDefinitions>
-                        <DataGrid x:Name="ItemGrid" SelectionChanged="Item_Changed">
+                        <DataGrid x:Name="ItemGrid" SelectionChanged="Item_Changed" AutomationProperties.Name="Items read from the tenant">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding Name}"/></Style>
+                            </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="3*" MinWidth="120" ElementStyle="{StaticResource Cell}"/>
                                 <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="2*" MinWidth="90" ElementStyle="{StaticResource Cell}"/>
                                 <DataGridTextColumn Header="Part" Binding="{Binding Part}" Width="2*" MinWidth="80" ElementStyle="{StaticResource Cell}"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBox x:Name="JsonBox" Grid.Column="2" Style="{StaticResource Log}" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto"/>
+                        <TextBox x:Name="JsonBox" Grid.Column="2" Style="{StaticResource Log}" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="JSON of the selected item"/>
                     </Grid>
-                </DockPanel>
+                    <Expander Grid.Row="5" Header="Activity" x:Name="LogExpander" Margin="0,12,0,0">
+                        <TextBox x:Name="LogBox" Style="{StaticResource Log}" Height="140" AutomationProperties.Name="Activity"/>
+                    </Expander>
+                </Grid>
             </Border>
         </Grid>
     </DockPanel>

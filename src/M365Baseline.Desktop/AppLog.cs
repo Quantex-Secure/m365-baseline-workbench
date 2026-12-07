@@ -32,5 +32,37 @@ public sealed class AppLog(string? folder = null)
         }
     }
 
+    public const int KeepDays = 90;
+
+    /// <summary>Deletes this app's daily log files older than <see cref="KeepDays"/> days. Returns how many were removed.</summary>
+    public int RemoveOld(DateTime today)
+    {
+        var removed = 0;
+        try
+        {
+            if (!Directory.Exists(Folder)) return 0;
+            foreach (var file in Directory.EnumerateFiles(Folder, "m365baseline-????????.log"))
+            {
+                var stamp = Path.GetFileNameWithoutExtension(file)["m365baseline-".Length..];
+                if (!DateTime.TryParseExact(stamp, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)) continue;
+                if ((today.Date - day).TotalDays <= KeepDays) continue;
+                if (TryDelete(file)) removed++;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Write("App", $"Old logs could not be listed for removal: {ex.Message}"); }
+        return removed;
+    }
+
+    /// <summary>One old log that is open elsewhere or protected does not stop the others being removed; it is tried again at the next start.</summary>
+    private bool TryDelete(string file)
+    {
+        try { File.Delete(file); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Write("App", $"Old log {Path.GetFileName(file)} could not be removed yet: {ex.Message}");
+            return false;
+        }
+    }
+
     public void Error(string area, Exception error) => Write(area, $"ERROR {error.GetType().Name}: {error.Message}");
 }

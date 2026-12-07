@@ -3,13 +3,15 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace M365Baseline.Desktop;
 
 public partial class MainWindow : Window
 {
-    private static readonly Brush SignedInDot = new SolidColorBrush(Color.FromRgb(0x3F, 0xB9, 0x50));
-    private static readonly Brush SignedOutDot = new SolidColorBrush(Color.FromRgb(0x7F, 0x93, 0xA3));
+    private const string AppTitle = "M365 Baseline Workbench";
+    // The smallest space a page lays out well in. A smaller window scrolls the page instead of squeezing it.
+    private const double PageMinWidth = 884, PageMinHeight = 700;
     private readonly AppSession session;
     private readonly Dictionary<RadioButton, UserControl> pages;
 
@@ -19,6 +21,7 @@ public partial class MainWindow : Window
     {
         this.session = session;
         InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width); Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Connection = new ConnectionPage(session);
         Read = new ReadPage(session);
         Backup = new BackupPage(session);
@@ -30,36 +33,42 @@ public partial class MainWindow : Window
         {
             if (!Read.Busy && !Backup.Busy && !Scuba.Busy && !Restore.Busy) return;
             e.Cancel = true;
-            MessageBox.Show(this, "A read, backup, comparison or restore is still running. Cancel it or wait for it to finish before closing.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "A read, backup, comparison or restore is still running. Cancel it or wait for it to finish before closing.", AppTitle, MessageBoxButton.OK, MessageBoxImage.Information);
         };
         Closed += (_, _) => { session.Changed -= ShowAccount; session.Dispose(); };
         VersionText.Text = "Version " + AppVersion;
         ShowAccount();
         ShowPage(ConnectionNav);
-        try { Mystery.Set(session.Store.LoadPreferences()?.MysteryMode == true); }
-        catch (InvalidDataException) { /* unreadable preferences just mean the default look */ }
-        Tagline.Text = Mystery.Enabled ? Mystery.TaglineOn : Mystery.TaglineOff;
+        FollowWindowsSettings();
     }
 
     /// <summary>The version set in Directory.Build.props, as three numbers.</summary>
     public static string AppVersion => typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "unknown";
 
-    private int logoClicks;
-
-    // Easter egg: five clicks on the logo switch Mystery mode. See Mystery.cs.
-    private void Logo_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    /// <summary>Applies the Windows contrast theme and text size now, and again whenever the person changes them.</summary>
+    private void FollowWindowsSettings()
     {
-        if (++logoClicks < Mystery.ClicksToToggle) return;
-        logoClicks = 0;
-        ToggleMysteryMode();
+        void Sync() { ContrastPalette.Apply(SystemParameters.HighContrast); ApplyTextScale(TextScale.FromWindows); }
+        UserPreferenceChangedEventHandler changed = (_, _) => Dispatcher.BeginInvoke(Sync);
+        SystemEvents.UserPreferenceChanged += changed;
+        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= changed;
+        Sync();
     }
 
-    public void ToggleMysteryMode()
+    /// <summary>Scales everything in the window, as the Windows text size setting asks. 1 is normal size.</summary>
+    public void ApplyTextScale(double scale)
     {
-        Mystery.Set(!Mystery.Enabled);
-        Tagline.Text = Mystery.Enabled ? Mystery.TaglineOn : Mystery.TaglineOff;
-        try { session.Store.Save(new Preferences(Mystery.Enabled)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { session.Log.Error("App", ex); }
+        scale = TextScale.Clamp(scale);
+        Root.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
+    }
+
+    private void PageScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool narrow = e.NewSize.Width < PageMinWidth, low = e.NewSize.Height < PageMinHeight;
+        PageScroller.HorizontalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        PageScroller.VerticalScrollBarVisibility = low ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        PageHost.Width = narrow ? PageMinWidth - PageHost.Margin.Left - PageHost.Margin.Right : double.NaN;
+        PageHost.Height = low ? PageMinHeight - PageHost.Margin.Top - PageHost.Margin.Bottom : double.NaN;
     }
 
     public ConnectionPage Connection { get; }
@@ -71,12 +80,18 @@ public partial class MainWindow : Window
     public void ShowPage(RadioButton nav)
     {
         nav.IsChecked = true; // raises Nav_Checked when it was not already selected
+        Show(nav);
+    }
+
+    private void Show(RadioButton nav)
+    {
         PageHost.Content = pages[nav];
+        Title = $"{nav.Content} - {AppTitle}";
     }
 
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
-        if (pages is not null && sender is RadioButton nav) PageHost.Content = pages[nav]; // pages is null while the window is loading
+        if (pages is not null && sender is RadioButton nav) Show(nav); // pages is null while the window is loading
     }
 
     private void OpenLog_Click(object sender, RoutedEventArgs e)
@@ -96,14 +111,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(this, "The log could not be opened. " + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "The log could not be opened. " + ex.Message, AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void ShowAccount()
     {
         var signedIn = session is { SignedIn: true, Connection: not null };
-        AccountDot.Background = signedIn ? SignedInDot : SignedOutDot;
+        AccountDot.SetResourceReference(Border.BackgroundProperty, signedIn ? "SignedInDot" : "SidebarMuted");
         AccountText.Text = signedIn ? session.AccountName : "Not signed in";
         AccountText.ToolTip = signedIn ? session.AccountName : null;
         TenantText.Text = signedIn ? "Tenant " + session.Connection!.TenantId : "";

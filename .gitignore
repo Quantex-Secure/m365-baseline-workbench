@@ -6,3 +6,4 @@ dist/
 **/TestResults/
 *.user
 build/signing.json
+docs/*Business Justification*

@@ -19,6 +19,7 @@ public partial class ReadPage : UserControl
         this.session = session;
         InitializeComponent();
         Banners.Attach(StatusBanner, StatusText);
+        Live.Follow(ShownText);
         PickerHost.Content = picker;
         picker.SelectionChanged += UpdateButtons;
         session.Changed += OnSessionChanged;
@@ -67,7 +68,8 @@ public partial class ReadPage : UserControl
         if (session is not { Reader: { } reader, Connection: { } connection }) { StatusText.Text = "Sign in on the Connection page first."; return; }
         var sections = picker.Selected;
         operation = new CancellationTokenSource();
-        LogBox.Clear(); UpdateButtons();
+        LogBox.Clear();
+        var focus = WorkFocus.Begin(this, CancelButton, UpdateButtons);
         StatusText.Text = sections.Any(s => s.UsesScript) ? "Reading… A separate sign-in window opens for Exchange and for Teams." : "Reading…";
         session.Log.Write("Read", $"Started by {session.AccountName} for tenant {connection.TenantId}:{string.Join(", ", sections.Select(s => s.Id))}");
         try
@@ -88,7 +90,7 @@ public partial class ReadPage : UserControl
             StatusText.Text = "The tenant could not be read. " + ex.Message;
             session.Log.Error("Read", ex);
         }
-        finally { operation?.Dispose(); operation = null; UpdateButtons(); }
+        finally { operation?.Dispose(); operation = null; focus.End(UpdateButtons, ReadButton); }
     }
 
     private void ShowSnapshot()
@@ -114,6 +116,7 @@ public partial class ReadPage : UserControl
     {
         try { Clipboard.SetText(IssuesBox.Text); CopyIssuesButton.Content = "Copied"; }
         catch (System.Runtime.InteropServices.ExternalException) { CopyIssuesButton.Content = "Copy failed — select the text instead"; }
+        Live.Announce(CopyIssuesButton);
     }
 
     private void Filter_Changed(object sender, RoutedEventArgs e) => Filter();

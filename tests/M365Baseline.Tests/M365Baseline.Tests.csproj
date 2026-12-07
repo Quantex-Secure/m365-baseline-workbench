@@ -15,4 +15,10 @@
     <ProjectReference Include="..\..\src\M365Baseline.Desktop\M365Baseline.Desktop.csproj" />
   </ItemGroup>
 
+  <!-- The installer's custom action code, tested from the same source it is built from. -->
+  <ItemGroup>
+    <Compile Include="..\..\installer\InstallerActions\InstallTargetCheck.cs" Link="Installer\InstallTargetCheck.cs" />
+    <Compile Include="..\..\installer\InstallerActions\InstallFolderLock.cs" Link="Installer\InstallFolderLock.cs" />
+  </ItemGroup>
+
 </Project>

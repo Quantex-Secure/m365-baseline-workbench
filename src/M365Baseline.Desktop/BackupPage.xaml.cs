@@ -57,7 +57,8 @@ public partial class BackupPage : UserControl
         if (session is not { Reader: { } reader, Connection: { } connection }) { StatusText.Text = "Sign in on the Connection page first."; return; }
         var sections = picker.Selected;
         operation = new CancellationTokenSource();
-        lastFolder = null; LogBox.Clear(); ResultGrid.ItemsSource = null; UpdateButtons();
+        lastFolder = null; LogBox.Clear(); ResultGrid.ItemsSource = null;
+        var focus = WorkFocus.Begin(this, CancelButton, UpdateButtons);
         StatusText.Text = sections.Any(s => s.UsesScript) ? "Backing up… A separate sign-in window opens for Exchange and for Teams." : "Backing up…";
         session.Log.Write("Backup", $"Started by {session.AccountName} for tenant {connection.TenantId}:{string.Join(", ", sections.Select(s => s.Id))}");
         try
@@ -80,7 +81,7 @@ public partial class BackupPage : UserControl
             StatusText.Text = "Backup was not saved. " + ex.Message;
             session.Log.Error("Backup", ex);
         }
-        finally { operation?.Dispose(); operation = null; UpdateButtons(); }
+        finally { operation?.Dispose(); operation = null; focus.End(UpdateButtons, BackupButton); }
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)

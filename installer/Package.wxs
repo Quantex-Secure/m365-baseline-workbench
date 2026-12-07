@@ -2,8 +2,9 @@
 
   <!--
     Installs for all users. The wizard shows the licence agreement and then lets the person choose the folder,
-    because some organisations do not allow applications on the operating system drive. The default is under
-    Program Files, where the bundled scripts can only be changed by an administrator.
+    because some organisations do not allow applications on the operating system drive. Whatever folder is chosen,
+    the installer checks that only administrators could replace it and sets its permissions so the bundled scripts
+    can only be changed by an administrator.
     Unattended: msiexec /i <file>.msi INSTALLFOLDER="D:\Apps\M365 Baseline Workbench" /qn
     UpgradeCode must never change: it is how a newer installer finds and replaces an older one.
     Settings, sign-in caches, logs and restore journals live under each user's %LOCALAPPDATA%\M365Baseline and
@@ -38,7 +39,48 @@
       <ComponentRef Id="RememberFolder" />
     </Feature>
 
+    <!--
+      The install folder must be the app's own folder, named after the app. The permissions below replace whatever
+      the folder had, so installing straight into a drive or a folder shared with other things (D:\Apps) is refused:
+      it would take write access to that folder away from everyone but administrators.
+    -->
+    <CustomAction Id="RefuseSharedFolder" Error="[ProductName] must be installed in a folder of its own, named &quot;[ProductName]&quot;. For example D:\Apps\[ProductName]. Run the installer again and choose such a folder." />
+
+    <!--
+      Permissions on the folder alone are not enough outside Program Files. Before anything is written (fresh install,
+      upgrade and repair; interactive or silent), CheckInstallFolder refuses a folder that is a link, is owned or
+      changeable by anyone but SYSTEM, Administrators or TrustedInstaller, or already holds files when it is not where
+      the app was installed before; and refuses it when anyone else could rename it away and put their own in its
+      place, or redirect a folder above it. Where the app was installed before is read from the registry by the check
+      itself, not from a property the command line could set. The answer goes in InstallFolderSafe and
+      InstallFolderRefusal, which are private (the command line cannot set them) and which the check clears first;
+      RefuseUnsafeFolder stops the install unless the check said yes.
+      After the files are installed, SecureInstallFolder (as SYSTEM) makes Administrators the owner of the folder and
+      everything in it, and makes everything in it inherit only the folder's own permissions.
+    -->
+    <Binary Id="InstallerActions" SourceFile="$(var.InstallerActions.TargetDir)InstallerActions.CA.dll" />
+    <CustomAction Id="CheckInstallFolder" BinaryRef="InstallerActions" DllEntry="CheckInstallFolder" Execute="immediate" Return="check" />
+    <CustomAction Id="RefuseUnsafeFolder" Error="[InstallFolderRefusal]" />
+    <SetProperty Id="SecureInstallFolder" Value="[INSTALLFOLDER]" Before="SecureInstallFolder" Sequence="execute" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+    <CustomAction Id="SecureInstallFolder" BinaryRef="InstallerActions" DllEntry="SecureInstallFolder" Execute="deferred" Impersonate="no" Return="check" />
+
+    <InstallExecuteSequence>
+      <Custom Action="RefuseSharedFolder" After="CostFinalize" Condition="NOT (INSTALLFOLDER ~&gt;&gt; &quot;\$(var.ProductName)\&quot;) AND NOT Installed" />
+      <Custom Action="CheckInstallFolder" After="RefuseSharedFolder" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="RefuseUnsafeFolder" After="CheckInstallFolder" Condition="NOT InstallFolderSafe AND NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="SecureInstallFolder" Before="InstallFinalize" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+
+    <!--
+      The app starts the scripts in this folder with an administrator's sign-in, so only administrators may change
+      it, wherever it is. Outside Program Files a new folder would otherwise inherit its parent's permissions, which
+      on a data drive usually let every user write. Administrators and SYSTEM: full control. Users: read and run.
+      Nothing is inherited from the parent folder.
+    -->
     <Component Id="RememberFolder" Directory="INSTALLFOLDER">
+      <CreateFolder>
+        <PermissionEx Id="InstallFolderAdminsOnly" Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)" />
+      </CreateFolder>
       <RegistryValue Root="HKLM" Key="Software\M365BaselineWorkbench" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
     </Component>
 

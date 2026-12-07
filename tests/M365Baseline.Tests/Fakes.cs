@@ -114,6 +114,57 @@ internal static class TestFolders
         return folder;
     }
 
+    /// <summary>Makes a directory junction, which any user can create, as someone trying to redirect a folder would.</summary>
+    public static void Junction(string link, string target)
+    {
+        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+        {
+            ArgumentList = { "/c", "mklink", "/J", link, target }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+        })!;
+        mklink.StandardOutput.ReadToEnd();
+        mklink.WaitForExit();
+        if (mklink.ExitCode != 0) throw new InvalidOperationException($"mklink /J failed with exit code {mklink.ExitCode}.");
+    }
+
+    /// <summary>
+    /// Makes an empty folder a reparse point that is not a link, as a cloud placeholder is, using a third-party tag
+    /// (no name-surrogate bit) that any user may set. Disposing removes the reparse point again.
+    /// </summary>
+    public static IDisposable NonLinkReparsePoint(string folder)
+    {
+        const uint Tag = 0x0000BEEF, SetReparsePoint = 0x000900A4, DeleteReparsePoint = 0x000900AC;
+        var id = Guid.NewGuid();
+        byte[] Buffer(int dataLength)
+        {
+            var bytes = new byte[24 + dataLength];
+            BitConverter.GetBytes(Tag).CopyTo(bytes, 0);
+            BitConverter.GetBytes((ushort)dataLength).CopyTo(bytes, 4);
+            id.ToByteArray().CopyTo(bytes, 8);
+            return bytes;
+        }
+        Control(folder, SetReparsePoint, Buffer(4));
+        return new Undo(() => Control(folder, DeleteReparsePoint, Buffer(0)));
+    }
+
+    private static void Control(string folder, uint code, byte[] input)
+    {
+        // Write access, backup semantics (needed for a folder) and open-reparse-point (so the tag itself is opened).
+        using var handle = CreateFileW(folder, 0x40000000, 7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
+        if (handle.IsInvalid || !DeviceIoControl(handle, code, input, input.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle handle, uint code, byte[] input, int inputLength, IntPtr output, int outputLength, out int returned, IntPtr overlapped);
+
     public const string SampleResults = """
         {"MetaData":{"TenantId":"11111111-1111-1111-1111-111111111111","DisplayName":"Contoso Test","ToolVersion":"2.0.0","TimestampZulu":"2026-11-27T15:00:00Z"},
          "Summary":{"AAD":{"Passes":1,"Failures":1}},

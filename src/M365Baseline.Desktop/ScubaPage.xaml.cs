@@ -22,6 +22,7 @@ public partial class ScubaPage : UserControl
         this.session = session;
         InitializeComponent();
         Banners.Attach(StatusBanner, StatusText);
+        Live.Follow(ShownText);
         foreach (var (key, title, isDefault) in ScubaCatalog.Products)
         {
             var choice = new CheckBox { Content = title, Tag = key, IsChecked = isDefault };
@@ -80,10 +81,12 @@ public partial class ScubaPage : UserControl
 
     private void SignOut_Click(object sender, RoutedEventArgs e)
     {
+        var focus = new FocusHandOff(SignOutButton); // signing out disables Sign ScubaGear out
         session.ScubaSession.Close();
         session.Log.Write("SCuBA", "ScubaGear session closed; the next comparison signs in again.");
         StatusText.Text = "ScubaGear is signed out. The next comparison as you will prompt for each product again.";
         UpdateButtons();
+        focus.Settle(RunButton, OpenResultsButton);
     }
 
     private async void Check_Click(object sender, RoutedEventArgs e) => await CheckInstallAsync();
@@ -92,7 +95,8 @@ public partial class ScubaPage : UserControl
     public async Task CheckInstallAsync()
     {
         if (Busy) return;
-        operation = new CancellationTokenSource(TimeSpan.FromSeconds(60)); UpdateButtons();
+        operation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var focus = WorkFocus.Begin(this, CancelButton, UpdateButtons); // Check again is disabled while it runs
         InstallText.Text = "Checking for ScubaGear…";
         try
         {
@@ -107,10 +111,9 @@ public partial class ScubaPage : UserControl
         }
         finally
         {
-            operation?.Dispose(); operation = null; UpdateButtons();
-            var kind = Banners.Kind(InstallText.Text);
-            InstallBanner.Background = (System.Windows.Media.Brush)FindResource(kind + "Fill");
-            InstallBanner.BorderBrush = (System.Windows.Media.Brush)FindResource(kind + "Stroke");
+            operation?.Dispose(); operation = null; focus.End(UpdateButtons, CheckButton);
+            Banners.Colour(InstallBanner, Banners.Kind(InstallText.Text));
+            Live.Announce(InstallText);
         }
     }
 
@@ -129,12 +132,18 @@ public partial class ScubaPage : UserControl
         {
             certificate = Certificate;
             try { certificate.Validate(); }
-            catch (InvalidDataException ex) { StatusText.Text = ex.Message; return; }
+            catch (InvalidDataException ex)
+            {
+                // Validation stops at the first field that is wrong and names it; put focus there.
+                Fields.Reject(ex.Message.Contains("thumbprint", StringComparison.Ordinal) ? ThumbprintBox : ex.Message.Contains("domain", StringComparison.Ordinal) ? OrganizationBox : ScubaAppIdBox, StatusText, ex.Message);
+                return;
+            }
         }
         try { session.Store.Save(new ScubaSignIn(UseCertificate, ScubaAppIdBox.Text.Trim(), ThumbprintBox.Text.Replace(" ", "").Trim(), OrganizationBox.Text.Trim())); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { session.Log.Error("SCuBA", ex); }
         var reusing = certificate is null && session.ScubaSession.Open;
-        operation = new CancellationTokenSource(); UpdateButtons();
+        operation = new CancellationTokenSource();
+        var focus = WorkFocus.Begin(this, CancelButton, UpdateButtons);
         LogBox.Clear(); LogExpander.IsExpanded = true;
         StatusText.Text = certificate is not null ? "ScubaGear is running with its certificate. No sign-in prompts are expected. This can take several minutes."
             : reusing ? "ScubaGear is running. Products you already signed in for should not prompt again. This can take several minutes."
@@ -157,7 +166,7 @@ public partial class ScubaPage : UserControl
                 " With certificate sign-in, check that the certificate is in this Windows account's personal store, has not expired, and that the service principal has the permissions for the ticked products.");
             session.Log.Error("SCuBA", ex);
         }
-        finally { operation?.Dispose(); operation = null; UpdateButtons(); }
+        finally { operation?.Dispose(); operation = null; focus.End(UpdateButtons, RunButton); }
     }
 
     private void OpenResults_Click(object sender, RoutedEventArgs e)

@@ -14,6 +14,7 @@ internal sealed class FakeTarget : HttpMessageHandler
     public List<(HttpMethod Method, string Path, JsonObject Body)> Writes { get; } = [];
     public List<JsonObject> Policies { get; } = [];
     public List<JsonObject> Locations { get; } = [];
+    public List<JsonObject> Strengths { get; } = [];
     public List<JsonObject> Groups { get; } = [];
     public HashSet<string> AppIds { get; } = [];
     public HashSet<string> ContextIds { get; } = [];
@@ -40,7 +41,8 @@ internal sealed class FakeTarget : HttpMessageHandler
         {
             GraphWriter.PoliciesPath => new(Policies.Select(p => (JsonNode)p.DeepClone()).ToArray()),
             GraphWriter.LocationsPath => new(Locations.Select(p => (JsonNode)p.DeepClone()).ToArray()),
-            GraphWriter.StrengthsPath => new(new JsonObject { ["id"] = RestoreFixture.BuiltInStrength, ["displayName"] = "Multifactor authentication", ["policyType"] = "builtIn" }),
+            GraphWriter.StrengthsPath => new(Strengths.Select(s => (JsonNode)s.DeepClone())
+                .Prepend(new JsonObject { ["id"] = RestoreFixture.BuiltInStrength, ["displayName"] = "Multifactor authentication", ["policyType"] = "builtIn" }).ToArray()),
             GraphWriter.ContextsPath => new(ContextIds.Select(id => (JsonNode)new JsonObject { ["id"] = id }).ToArray()),
             "/v1.0/servicePrincipals" => new(AppIds.Where(id => query.Contains($"appId eq '{id}'")).Select(id => (JsonNode)new JsonObject { ["id"] = Guid.NewGuid().ToString(), ["appId"] = id, ["displayName"] = "App" }).ToArray()),
             "/v1.0/groups" => new(Groups.Where(g => query.Contains($"displayName eq '{g["displayName"]}'")).Select(g => (JsonNode)g.DeepClone()).ToArray()),
@@ -321,6 +323,88 @@ public sealed class RestoreTests
 
         Assert.Contains("taken from the tenant you are signed in to", error.Message);
         Assert.Empty(source.Requests);
+    }
+
+    [Theory]
+    [InlineData("policy")]
+    [InlineData("location")]
+    [InlineData("strength")]
+    public async Task Plan_RefusesABackupWhoseObjectsExistHereUnderTheSameId_WhateverTenantItsManifestNames(string kind)
+    {
+        var target = new FakeTarget();
+        if (kind == "policy") target.Policies.Add(new JsonObject { ["id"] = "f0000000-0000-0000-0000-000000000002", ["displayName"] = "Renamed since" });
+        if (kind == "location") target.Locations.Add(new JsonObject { ["id"] = RestoreFixture.Location, ["displayName"] = "Renamed since" });
+        if (kind == "strength") target.Strengths.Add(new JsonObject { ["id"] = RestoreFixture.CustomStrength, ["displayName"] = "Renamed since", ["policyType"] = "custom" });
+        var backup = ConditionalAccessBackupFile.Load(await RestoreFixture.BackupAsync("own-" + kind));
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Restorer(target).PlanAsync(backup, RestoreFixture.RemoveEverything(), CancellationToken.None));
+
+        Assert.Contains("appears to come from the tenant you are signed in to", error.Message);
+        Assert.Empty(target.Writes);
+    }
+
+    [Fact]
+    public async Task Plan_BuiltInStrengthsSharingTheirIdWithEveryTenant_DoNotLookLikeTheSourceTenant()
+    {
+        var backup = ConditionalAccessBackupFile.Load(await RestoreFixture.BackupAsync("builtin-shared"));
+        Assert.Contains(backup.Strengths, s => s["id"]!.GetValue<string>() == RestoreFixture.BuiltInStrength); // backed up, and present in the target too
+
+        var plan = await Restorer(new FakeTarget()).PlanAsync(backup, RestoreFixture.RemoveEverything(), CancellationToken.None);
+
+        Assert.Equal(RestoreAction.BuiltIn, plan.Items.Single(i => i.SourceId == RestoreFixture.BuiltInStrength).Action);
+    }
+
+    [Fact]
+    public async Task Load_RefusesABackupLargerInTotalThanTheCap()
+    {
+        var folder = await RestoreFixture.BackupAsync("total-cap");
+
+        Assert.Equal(200L * 1024 * 1024, ConditionalAccessBackupFile.MaxTotalBytes);
+        Assert.Contains("add up to more than", Assert.Throws<InvalidDataException>(() => ConditionalAccessBackupFile.Load(folder, maxTotalBytes: 100)).Message);
+    }
+
+    [Fact]
+    public async Task Load_RefusesALinkForTheBackupOrInsideIt_EvenWhenItLeadsToIdenticalFiles()
+    {
+        var folder = await RestoreFixture.BackupAsync("link");
+        var linkedBackup = Path.Combine(TestFolders.New("link-to-backup"), "backup");
+        TestFolders.Junction(linkedBackup, folder);
+        Assert.Contains("link", Assert.Throws<InvalidDataException>(() => ConditionalAccessBackupFile.Load(linkedBackup)).Message);
+
+        var policies = Path.Combine(folder, ConditionalAccessReferences.SectionId, "policies");
+        var elsewhere = TestFolders.New("link-target");
+        foreach (var file in Directory.GetFiles(policies)) File.Copy(file, Path.Combine(elsewhere, Path.GetFileName(file)));
+        Directory.Delete(policies, recursive: true);
+        TestFolders.Junction(policies, elsewhere);
+
+        Assert.Contains("link to another location", Assert.Throws<InvalidDataException>(() => ConditionalAccessBackupFile.Load(folder)).Message);
+    }
+
+    [Fact]
+    public void Links_AreJunctionsMountPointsAndSymbolicLinks_NotCloudPlaceholdersOrOtherReparsePoints()
+    {
+        Assert.True(FileLinks.IsRedirectTag(0xA0000003));  // junction or volume mount point
+        Assert.True(FileLinks.IsRedirectTag(0xA000000C));  // symbolic link
+        Assert.True(FileLinks.IsRedirectTag(0xA000001D));  // WSL symbolic link
+        Assert.False(FileLinks.IsRedirectTag(0x9000001A)); // OneDrive cloud file or folder
+        Assert.False(FileLinks.IsRedirectTag(0x9000601A)); // OneDrive placeholder variant
+        Assert.False(FileLinks.IsRedirectTag(0x80000013)); // deduplicated file
+
+        var folder = TestFolders.New("reparse");
+        var junction = Path.Combine(folder, "junction");
+        TestFolders.Junction(junction, TestFolders.New("reparse-target"));
+        var placeholder = Directory.CreateDirectory(Path.Combine(folder, "placeholder")).FullName;
+        using (TestFolders.NonLinkReparsePoint(placeholder))
+        {
+            Assert.True((File.GetAttributes(placeholder) & FileAttributes.ReparsePoint) != 0);
+            Assert.False(FileLinks.IsLink(placeholder));
+        }
+        Assert.True(FileLinks.IsLink(junction));
+        Assert.False(FileLinks.IsLink(folder));
+        Assert.False(FileLinks.IsLink(Path.Combine(folder, "missing")));
+        // Documents redirected to OneDrive, where it is on this computer.
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (documents.Length > 0 && (File.GetAttributes(documents) & FileAttributes.ReparsePoint) != 0) Assert.False(FileLinks.IsLink(documents));
     }
 
     [Fact]

@@ -46,7 +46,7 @@ public static class ScubaCatalog
 
 public static class ScubaResults
 {
-    public static ScubaReport Load(string path) => Parse(File.ReadAllText(path), path);
+    public static ScubaReport Load(string path) => Parse(BoundedFile.ReadAllText(path), path);
 
     /// <summary>Reads ScubaGear's consolidated ScubaResults JSON (MetaData plus Results keyed by product).</summary>
     public static ScubaReport Parse(string json, string path)

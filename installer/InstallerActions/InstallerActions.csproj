@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The installer's custom actions: the install folder check and lock. Built by M365Baseline.Installer.wixproj, not
+    part of M365Baseline.sln. .NET Framework, because Windows Installer hosts managed custom actions in it and
+    every supported Windows (Windows 10 1607 and Server 2016 ship 4.6.2) includes it. The decision logic is shared with the app and tested by M365Baseline.Tests.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The .NET Framework 4.6.2 targeting pack that Visual Studio installs, rather than another package. -->
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.IO" />
+    <Using Remove="System.Net.Http" />
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="6.0.2" />
+    <Compile Include="..\..\src\M365Baseline.Core\FolderSafety.cs" Link="Shared\FolderSafety.cs" />
+    <Compile Include="..\..\src\M365Baseline.Desktop\FolderFactsReader.cs" Link="Shared\FolderFactsReader.cs" />
+    <Content Include="CustomAction.config" />
+  </ItemGroup>
+
+</Project>

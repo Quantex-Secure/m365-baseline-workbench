@@ -32,6 +32,7 @@ public partial class RestorePage : UserControl
         this.session = session;
         InitializeComponent();
         Banners.Attach(StatusBanner, StatusText);
+        Live.Follow(BackupText); Live.Follow(TargetText); Live.Follow(PlanTitle);
         CloudBox.ItemsSource = Enum.GetValues<GraphCloud>();
         CloudBox.SelectedItem = GraphCloud.Global;
         SetupCommand.Text = $"pwsh -File \"{Path.Combine(session.ScriptDirectory, BackupCatalog.SetupScript)}\" -TenantId <new-tenant-id> -ForConditionalAccessRestore -GrantAdminConsent";
@@ -45,6 +46,12 @@ public partial class RestorePage : UserControl
     public bool Busy => operation is not null;
     private string JournalDirectory => Path.Combine(Path.GetDirectoryName(session.Log.Folder) ?? session.Log.Folder, "RestoreJournals");
 
+    /// <summary>One choice for a reference. It prints as its text, which is what a screen reader reads for a list item.</summary>
+    public sealed record ReferenceOption(string Key, string Value)
+    {
+        public override string ToString() => Value;
+    }
+
     /// <summary>One row of the reference table. Changing the decision makes the plan stale.</summary>
     public sealed class ReferenceRow(ReferenceChoice choice, Action<ReferenceRow> changed) : INotifyPropertyChanged
     {
@@ -53,11 +60,11 @@ public partial class RestorePage : UserControl
         public string Kind => choice.Kind == ReferenceKind.ServicePrincipal ? "Service principal" : choice.Kind.ToString();
         public string Name => choice.SourceName + (choice.InExclusion ? "  · excluded from a policy" : "");
         public string UsedBy => choice.UsedBy;
-        public IReadOnlyList<KeyValuePair<string, string>> Options { get; } =
+        public IReadOnlyList<ReferenceOption> Options { get; } =
         [
             new("", "— decide —"),
-            .. choice.Kind == ReferenceKind.Application ? new[] { new KeyValuePair<string, string>(ConditionalAccessRestorer.Keep, "Keep the same app ID") } : [],
-            .. choice.Candidates.Select(c => new KeyValuePair<string, string>(c.Key, "Match: " + c.Value)),
+            .. choice.Kind == ReferenceKind.Application ? new[] { new ReferenceOption(ConditionalAccessRestorer.Keep, "Keep the same app ID") } : [],
+            .. choice.Candidates.Select(c => new ReferenceOption(c.Key, "Match: " + c.Value)),
             new(ConditionalAccessRestorer.Remove, "Remove from the policy")
         ];
         public string Decision
@@ -110,6 +117,7 @@ public partial class RestorePage : UserControl
     private async void SignIn_Click(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
+        if (!Fields.IsId(TenantBox, "directory (tenant) ID of the new tenant", StatusText) || !Fields.IsId(ClientBox, "restore application (client) ID", StatusText)) return;
         GraphConnection connection;
         try
         {
@@ -119,12 +127,14 @@ public partial class RestorePage : UserControl
             session.Store.SaveRestore(connection);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException) { StatusText.Text = ex.Message; return; }
-        operation = new CancellationTokenSource(); UpdateButtons();
+        operation = new CancellationTokenSource();
+        var focus = WorkFocus.Begin(this, CancelButton, UpdateButtons);
         StatusText.Text = "Complete sign-in to the target tenant in your browser…";
         try
         {
             ClearTarget();
-            var signIn = await GraphAuthentication.CreateAsync(connection, session.Store.DirectoryPath);
+            // This sign-in can write to the tenant, so it is never saved: it ends when the app closes.
+            var signIn = await GraphAuthentication.CreateAsync(connection, session.Store.DirectoryPath, persist: false);
             try { await signIn.SignInAsync(operation.Token); } catch { signIn.Dispose(); throw; }
             authentication = signIn;
             http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, DefaultProxyCredentials = System.Net.CredentialCache.DefaultCredentials }) { Timeout = TimeSpan.FromSeconds(90) };
@@ -142,7 +152,7 @@ public partial class RestorePage : UserControl
         {
             StatusText.Text = "Sign-in to the target tenant failed. " + ex.Message; session.Log.Error("Restore", ex);
         }
-        finally { operation?.Dispose(); operation = null; UpdateButtons(); }
+        finally { operation?.Dispose(); operation = null; focus.End(UpdateButtons, SignInButton); }
     }
 
     /// <summary>Sets the target tenant connection directly. Used by sign-in and by automated checks.</summary>
@@ -156,11 +166,13 @@ public partial class RestorePage : UserControl
 
     private async void SignOut_Click(object sender, RoutedEventArgs e)
     {
+        var focus = new FocusHandOff(SignOutButton); // signing out disables Sign out
         try { if (authentication is not null) await authentication.SignOutAsync(); }
         catch (Exception ex) when (ex is MsalException or IOException or UnauthorizedAccessException or CryptographicException or InvalidOperationException) { session.Log.Error("Restore", ex); }
         ClearTarget(); ClearPlan();
         StatusText.Text = "Signed out of the target tenant.";
         UpdateButtons();
+        focus.Settle(SignInButton, TenantBox);
     }
 
     private void ClearTarget()
@@ -185,7 +197,8 @@ public partial class RestorePage : UserControl
     public async Task BuildPlanAsync()
     {
         if (Busy || backup is null || reader is null || writer is null) return;
-        operation = new CancellationTokenSource(); UpdateButtons();
+        operation = new CancellationTokenSource();
+        var focus = WorkFocus.Begin(this, CancelButton, UpdateButtons);
         StatusText.Text = "Reading the target tenant and building the plan…";
         try
         {
@@ -200,7 +213,7 @@ public partial class RestorePage : UserControl
             StatusText.Text = "The plan could not be built. " + ex.Message;
             session.Log.Error("Restore", ex);
         }
-        finally { operation?.Dispose(); operation = null; UpdateButtons(); }
+        finally { operation?.Dispose(); operation = null; focus.End(UpdateButtons, PlanButton); }
     }
 
     private void ShowPlan(RestorePlan built)
@@ -248,7 +261,8 @@ public partial class RestorePage : UserControl
         if (Busy || plan is null || reader is null || writer is null || AcknowledgeBox.IsChecked != true) return;
         var applying = plan;
         plan = null; // a plan is used once
-        operation = new CancellationTokenSource(); UpdateButtons();
+        operation = new CancellationTokenSource();
+        var focus = WorkFocus.Begin(this, CancelButton, UpdateButtons);
         LogBox.Clear();
         StatusText.Text = "Creating in the target tenant…";
         session.Log.Write("Restore", $"Applying to target {applying.TargetTenantId}: {applying.CreateCount} object(s).");
@@ -290,7 +304,7 @@ public partial class RestorePage : UserControl
         finally
         {
             AcknowledgeBox.IsChecked = false; AcknowledgeBox.Visibility = Visibility.Collapsed;
-            operation?.Dispose(); operation = null; UpdateButtons();
+            operation?.Dispose(); operation = null; focus.End(UpdateButtons, PlanButton);
         }
     }
 

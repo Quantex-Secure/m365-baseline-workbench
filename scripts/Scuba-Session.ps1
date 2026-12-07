@@ -5,13 +5,17 @@ Keeps one ScubaGear session open for M365 Baseline Workbench, so sign-ins are re
 
 .DESCRIPTION
 Reads one JSON request per line from standard input: { "products": [...], "environment": "...", "outPath": "..." }.
-Runs Invoke-SCuBA for it and then writes the line ##M365BASELINE-DONE <exit code>##.
+Runs Invoke-SCuBA for it and then writes the line ##M365BASELINE-DONE <marker> <exit code>##.
 
 The first run for a set of products signs in (one prompt per product). The session is kept
 (-DisconnectOnExit:$false), and a later run for products already signed in passes -LogIn $false so
 ScubaGear reuses those sign-ins. ScubaGear documents that the Security Suite may ask again regardless.
 Everything is disconnected when this process ends.
 #>
+param(
+    # Chosen by the app for this session. Only the end-of-run line carries it, so ScubaGear's output cannot pose as that line.
+    [Parameter(Mandatory)][ValidatePattern('^[0-9A-F]{32}$')][string]$Marker
+)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # This console exists so the Microsoft sign-in windows have something to attach to. Output goes to the app.
@@ -22,6 +26,7 @@ $allowedEnvironments = 'commercial', 'gcc', 'gcchigh', 'dod'
 $signedInEnvironment = $null
 $signedInProducts = @()
 $moduleLoaded = $false
+. (Join-Path $PSScriptRoot 'ModuleSignature.ps1')
 
 while ($true) {
     $line = [Console]::In.ReadLine()
@@ -41,7 +46,12 @@ while ($true) {
             Write-Output 'ScubaGear is not installed for Windows PowerShell 5.1. In a Windows PowerShell window run: Install-Module -Name ScubaGear, then Install-ScubaDependencies'
             $code = 3
         } else {
-            if (-not $moduleLoaded) { Import-Module ScubaGear; $moduleLoaded = $true }
+            if (-not $moduleLoaded) {
+                Import-Module ScubaGear
+                # Say which copy of the module was loaded; refuse one changed since it was signed, and warn about an unsigned one.
+                Assert-ModuleSignature -Name ScubaGear
+                $moduleLoaded = $true
+            }
             if ($signedInEnvironment -and $signedInEnvironment -ne $environment) {
                 Write-Output 'Tenant type changed; signing out of the earlier session first.'
                 try { Disconnect-SCuBATenant } catch { }
@@ -62,6 +72,6 @@ while ($true) {
         $signedInProducts = @()
         $code = 1
     }
-    Write-Output "##M365BASELINE-DONE $code##"
+    Write-Output "##M365BASELINE-DONE $Marker $code##"
 }
 if ($moduleLoaded) { try { Disconnect-SCuBATenant } catch { } }

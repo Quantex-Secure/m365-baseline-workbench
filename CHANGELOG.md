@@ -2,6 +2,33 @@
 
 All notable changes to M365 Baseline Workbench, newest first.
 
+## 1.3.3
+
+### Security
+- The installer now sets the install folder's permissions: administrators and SYSTEM have full control, other users can only read and run. This applies wherever the app is installed, so a folder on a data drive no longer inherits permissions that let every user change the scripts the app runs. Because these permissions replace the folder's own, the install folder must be the app's own folder, named `M365 Baseline Workbench`; a drive on its own or a shared folder is refused. A 1.3.2 install in a folder with another name must be uninstalled first.
+- Before installing anything, the installer checks the chosen folder and the folders above it. It refuses a folder that already exists and is not empty, is owned by an ordinary user, or is a link, and a location where ordinary users can create, rename or delete folders, because any of these would let someone replace the app's files. Program Files is always accepted; on another drive, choose a folder only administrators can change. After installing, it makes Administrators the owner of every installed file. An earlier version installed somewhere that fails this check is not upgraded in place; uninstall it, prepare the folder as the README describes, and install again.
+- The app warns at start if anyone other than administrators can change its install folder or any file in it.
+- The Restore page's sign-in is kept in memory only and ends when the app closes. A saved Restore sign-in left by an earlier version is deleted the next time you sign in on the Restore page.
+- The Connection page refuses an app registration that has permission to change the tenant, and does not save its sign-in. Use the Restore page for that app registration. Because saved sign-ins are now kept separately for the two pages, you sign in once more on the Connection page after upgrading.
+- A restore is refused if any policy, named location or authentication strength in the backup already exists in the target tenant, which means the backup came from that tenant.
+- PowerShell 7 is started only from Program Files. If it is not installed there the app says so instead of searching for it by name. The Microsoft Store version of PowerShell is not used.
+- `ExchangeOnlineManagement` and `MicrosoftTeams` are used only if they carry a valid Microsoft signature. `ScubaGear` is refused if it was changed after it was signed, and a warning is shown if it is not signed. Each script logs which copy it loaded and from where.
+- ScubaGear results files and backup manifests over 64 MB are refused instead of being read into memory. A backup over 200 MB in total, or one that contains links, is refused.
+- Export working folders left in the temp folder by an interrupted run are removed at the next start.
+- Log files older than 90 days are deleted.
+
+### Accessibility
+- Every field, list, grid and checkbox has a name for screen readers, visible labels are linked to their fields, and page and section titles are marked as headings.
+- Status messages, progress and errors are announced to assistive technology. An invalid entry names its field and moves focus to it.
+- Keyboard focus is clearly visible in the sidebar, tab order follows the layout, and focus moves to Cancel while work runs. After signing out, focus moves to the sign-in button instead of being lost.
+- The search and filter boxes above the result grids have visible labels.
+- Windows contrast themes and the Windows text-size setting are followed, and the window fits smaller screens.
+- Warning text is darker, and parts that are not available are marked in words instead of being dimmed.
+- The window title names the current page.
+
+### Changed
+- The README states what the log contains and how the install folder is protected.
+
 ## 1.3.2
 
 ### Added

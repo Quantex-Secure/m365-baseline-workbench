@@ -31,6 +31,9 @@ if (-not (Get-Module -ListAvailable -Name ScubaGear)) {
 }
 try {
     Import-Module ScubaGear
+    # Say which copy of the module was loaded; refuse one changed since it was signed, and warn about an unsigned one.
+    . (Join-Path $PSScriptRoot 'ModuleSignature.ps1')
+    Assert-ModuleSignature -Name ScubaGear
     if ($AppId -or $CertificateThumbprint -or $Organization) {
         $appGuid = [guid]::Empty
         if (-not [guid]::TryParse($AppId, [ref]$appGuid) -or -not $CertificateThumbprint -or -not $Organization) {

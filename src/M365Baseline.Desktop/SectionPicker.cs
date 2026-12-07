@@ -1,6 +1,6 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
 using M365Baseline.Core;
 
 namespace M365Baseline.Desktop;
@@ -13,24 +13,30 @@ public sealed class SectionPicker : UserControl
 {
     private readonly List<(TextBlock Header, List<CheckBox> Choices)> groups = [];
     private readonly CheckBox showUnlicensed = new() { Content = "Show the parts that are not available to me", Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
-    private readonly TextBlock hiddenNote = new() { TextWrapping = TextWrapping.Wrap, Foreground = Soft, FontSize = 12, Margin = new Thickness(0, 0, 8, 4), Visibility = Visibility.Collapsed };
-    private static Brush Soft => Application.Current?.TryFindResource("InkSoft") as Brush ?? Brushes.DimGray;
-    private static Brush AccentBrush => Application.Current?.TryFindResource("Accent") as Brush ?? Brushes.SteelBlue;
+    private readonly TextBlock hiddenNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 8, 4), Visibility = Visibility.Collapsed };
+    private const string Unavailable = " (not available)";
     private TenantCapabilities capabilities = TenantCapabilities.Unknown();
 
     public SectionPicker()
     {
         var list = new StackPanel();
+        hiddenNote.SetResourceReference(TextBlock.ForegroundProperty, "InkSoft");
+        Live.Follow(hiddenNote);
         foreach (var workload in BackupCatalog.Sections.GroupBy(s => s.Workload))
         {
-            var header = new TextBlock { Text = workload.Key.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = AccentBrush, Margin = new Thickness(0, 12, 0, 4) };
+            var header = new TextBlock { Text = workload.Key.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 4) };
+            header.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            AutomationProperties.SetName(header, workload.Key); // read as a word, not letter by letter
+            AutomationProperties.SetHeadingLevel(header, AutomationHeadingLevel.Level3);
             list.Children.Add(header);
             var choices = new List<CheckBox>();
             foreach (var section in workload)
             {
                 var text = new StackPanel();
                 text.Children.Add(new TextBlock { Text = section.Title, FontWeight = FontWeights.SemiBold });
-                text.Children.Add(new TextBlock { Text = section.Description, TextWrapping = TextWrapping.Wrap, Foreground = Soft, FontSize = 12, Width = 310, LineHeight = 17 });
+                var description = new TextBlock { Text = section.Description, TextWrapping = TextWrapping.Wrap, FontSize = 12, Width = 310, LineHeight = 17 };
+                description.SetResourceReference(TextBlock.ForegroundProperty, "InkSoft");
+                text.Children.Add(description);
                 var choice = new CheckBox { Content = text, Tag = section, Margin = new Thickness(0, 0, 0, 2), VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 0, 6) };
                 choice.Checked += (_, _) => SelectionChanged?.Invoke(); choice.Unchecked += (_, _) => SelectionChanged?.Invoke();
                 choices.Add(choice); list.Children.Add(choice);
@@ -47,7 +53,7 @@ public sealed class SectionPicker : UserControl
         top.Children.Add(buttons); top.Children.Add(hiddenNote); top.Children.Add(showUnlicensed);
         var root = new DockPanel();
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-        root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
         Content = root;
     }
 
@@ -81,13 +87,18 @@ public sealed class SectionPicker : UserControl
             {
                 var section = (BackupSection)choice.Tag;
                 var licensed = capabilities.Allows(section);
-                // Say why on hover, so someone who expected to see a part knows which role or license is missing.
-                choice.ToolTip = licensed ? null : "Not available: " + (section.UsesScript ? capabilities.WhyNot(section) : capabilities.WhyNot(section, section.Sources[0])) + ".";
+                // Say why, on hover and to screen readers, so someone who expected to see a part knows which role or license is missing.
+                var reason = licensed ? null : "Not available: " + (section.UsesScript ? capabilities.WhyNot(section) : capabilities.WhyNot(section, section.Sources[0])) + ".";
+                choice.ToolTip = reason;
+                // The panel inside a choice gives it no name of its own, so the title is its name and the rest its help text.
+                var title = section.Title + (licensed ? "" : Unavailable);
+                ((TextBlock)((StackPanel)choice.Content).Children[0]).Text = title;
+                AutomationProperties.SetName(choice, title);
+                AutomationProperties.SetHelpText(choice, reason is null ? section.Description : section.Description + " " + reason);
                 var show = licensed || showUnlicensed.IsChecked == true;
                 if (!licensed) hidden++;
                 if (!show) choice.IsChecked = false; // a hidden part must never stay ticked
                 choice.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                choice.Opacity = licensed ? 1 : 0.6;
             }
             header.Visibility = choices.Any(c => c.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
         }

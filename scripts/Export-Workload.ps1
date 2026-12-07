@@ -42,6 +42,13 @@ if (-not (Get-Module -ListAvailable -Name $module)) {
     exit 3
 }
 Import-Module $module
+# Say which copy of the module was loaded, and use it only if Microsoft signed it.
+. (Join-Path $PSScriptRoot 'ModuleSignature.ps1')
+try { Assert-ModuleSignature -Name $module -Microsoft }
+catch {
+    Write-Output $_.Exception.Message
+    exit 5
+}
 
 $issues = [System.Collections.Generic.List[string]]::new()
 $skipped = [System.Collections.Generic.List[string]]::new()

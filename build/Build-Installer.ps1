@@ -95,14 +95,15 @@ if (-not $SkipTests) {
     Invoke-Step 'Test' { dotnet test (Join-Path $root 'M365Baseline.sln') -c Release --nologo -v quiet }
 }
 
-if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
+# Empty the folder rather than remove it: a shell or Explorer window open in it would block the removal.
+if (Test-Path $dist) { Get-ChildItem $dist -Force | Remove-Item -Recurse -Force }
 
 Invoke-Step 'Publish app' {
     dotnet publish (Join-Path $root 'src\M365Baseline.Desktop\M365Baseline.Desktop.csproj') -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=false -p:DebugType=none -o $app --nologo -v quiet @properties
 }
 
-foreach ($required in 'M365Baseline.Desktop.exe', 'scripts\Export-Workload.ps1', 'scripts\Invoke-Scuba.ps1', 'scripts\New-AppRegistration.ps1') {
+foreach ($required in 'M365Baseline.Desktop.exe', 'scripts\Export-Workload.ps1', 'scripts\Invoke-Scuba.ps1', 'scripts\New-AppRegistration.ps1', 'scripts\ModuleSignature.ps1') {
     if (-not (Test-Path (Join-Path $app $required))) { throw "The published app is missing $required." }
 }
 
@@ -112,6 +113,8 @@ if ($signing) {
     Add-Signature (@(Get-ChildItem (Join-Path $app 'scripts') -Filter '*.ps1') + @(Get-ChildItem $app -Filter 'M365Baseline.*' | Where-Object Extension -in '.exe', '.dll')).FullName
 }
 
+# The installer project also builds its custom action (installer\InstallerActions), which is embedded in the MSI and
+# so covered by the MSI's signature below.
 Invoke-Step 'Build installer' {
     dotnet build (Join-Path $root 'installer\M365Baseline.Installer.wixproj') -c Release "-p:PublishDir=$app\" "-p:OutputPath=$dist\" --nologo -v quiet @properties
 }
@@ -127,15 +130,18 @@ Set-Content -Path "$($msi.FullName).sha256" -Value "$hash  $($msi.Name)" -Encodi
 Get-ChildItem $dist -Filter '*.wixpdb' | Remove-Item -Force
 Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'CHANGELOG.md'), (Join-Path $root 'THIRD-PARTY-NOTICES.txt'), (Join-Path $root 'installer\License.rtf') -Destination $dist
 
-# The source this installer was built from, for a customer's security review. Build output, test output and the
-# signing account settings are left out; everything needed to read and rebuild the app unsigned is included.
+# The source this installer was built from, for a customer's security review. Only the kinds of file the source is
+# made of are taken, so a key, certificate or settings file left in the tree can never ship; build\ contributes only
+# this script (its signing.json names the signing account). Everything needed to rebuild the app unsigned is included.
 Write-Host '== Package source' -ForegroundColor Cyan
 $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version
 $sourceZip = Join-Path $dist "M365BaselineWorkbench-$version-source.zip"
 $sourceStage = Join-Path $dist 'source'
+$sourceExtensions = '.cs', '.csproj', '.wixproj', '.wxs', '.xaml', '.ps1', '.rtf', '.ico', '.config'
 $sourceFiles = @(Get-ChildItem $root -File | Where-Object Name -in 'M365Baseline.sln', 'Directory.Build.props', 'README.md', 'CHANGELOG.md', 'THIRD-PARTY-NOTICES.txt', '.gitignore') +
-    @('src', 'scripts', 'tests', 'installer', 'build' | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File }) |
-    Where-Object { $_.FullName -notmatch '\\(bin|obj|TestResults)\\' -and $_.Name -ne 'signing.json' -and $_.Extension -ne '.user' }
+    @('src', 'scripts', 'tests', 'installer' | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File } |
+        Where-Object { $_.FullName -notmatch '\\(bin|obj|TestResults)\\' -and $_.Extension -in $sourceExtensions }) +
+    @(Get-Item (Join-Path $PSScriptRoot 'Build-Installer.ps1'))
 foreach ($file in $sourceFiles) {
     $target = Join-Path $sourceStage $file.FullName.Substring($root.Length + 1)
     New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null

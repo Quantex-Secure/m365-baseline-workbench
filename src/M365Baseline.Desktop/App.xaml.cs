@@ -10,7 +10,28 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         DispatcherUnhandledException += OnUnhandled;
+        WarnIfInstallFolderIsOpen(); // before any window exists, so the warning cannot open behind one
         base.OnStartup(e);
+        _ = Task.Run(Housekeeping);
+    }
+
+    private void WarnIfInstallFolderIsOpen()
+    {
+        var problems = InstallFolder.Check(AppContext.BaseDirectory);
+        if (problems.Count == 0) return;
+        log.Write("App", $"WARNING install folder {AppContext.BaseDirectory} is not limited to administrators: {string.Join("; ", InstallFolder.Summary(problems))}");
+        MessageBox.Show(InstallFolder.Warning(AppContext.BaseDirectory, problems), "M365 Baseline Workbench", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    /// <summary>Removes old logs and export working folders an earlier run left behind. Never stops the app starting.</summary>
+    private void Housekeeping()
+    {
+        var folders = M365Baseline.Core.WorkingFolders.RemoveAbandoned(System.IO.Path.GetTempPath(), DateTime.UtcNow);
+        var logs = log.RemoveOld(DateTime.Today);
+        // A setting earlier versions saved and this one no longer has.
+        try { System.IO.File.Delete(System.IO.Path.Combine(AppFolders.Root, "Connections", "preferences.dat")); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { /* harmless if it stays */ }
+        if (folders + logs > 0) log.Write("App", $"Removed {folders} leftover export folder(s) and {logs} log file(s) older than {AppLog.KeepDays} days.");
     }
 
     /// <summary>

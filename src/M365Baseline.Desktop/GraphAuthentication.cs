@@ -14,6 +14,7 @@ public sealed class GraphAuthentication : IDisposable
     private readonly GraphConnection connection;
     private readonly IPublicClientApplication app;
     private MsalCacheHelper? cache;
+    private string cacheFile = "";
     private IAccount? account;
 
     public string AccountName => account?.Username ?? "";
@@ -26,16 +27,50 @@ public sealed class GraphAuthentication : IDisposable
         app = PublicClientApplicationBuilder.Create(connection.ClientId).WithAuthority(connection.Authority).WithRedirectUri("http://localhost").Build();
     }
 
-    public static async Task<GraphAuthentication> CreateAsync(GraphConnection connection, string cacheDirectory)
+    /// <summary>The Connection page's saved sign-in. Only that page saves one, and only for a read-only app registration.</summary>
+    public static string CacheFileName(GraphConnection connection) =>
+        $"msal-read-{connection.Cloud}-{Guid.Parse(connection.TenantId):N}-{Guid.Parse(connection.ClientId):N}.cache";
+
+    /// <summary>
+    /// The name earlier versions used for both pages, so such a file may hold a sign-in that can write. It is
+    /// removed by either page, and never written again.
+    /// </summary>
+    public static string LegacyCacheFileName(GraphConnection connection) =>
+        $"msal-{connection.Cloud}-{Guid.Parse(connection.TenantId):N}-{Guid.Parse(connection.ClientId):N}.cache";
+
+    /// <param name="persist">
+    /// False keeps the sign-in in memory only, so nothing that can act on the tenant is left on disk when the app
+    /// closes. The Restore sign-in uses this because its token can write.
+    /// </param>
+    public static async Task<GraphAuthentication> CreateAsync(GraphConnection connection, string cacheDirectory, bool persist = true)
     {
         var result = new GraphAuthentication(connection);
+        RemoveSavedCache(Path.Combine(cacheDirectory, LegacyCacheFileName(connection)));
+        if (!persist) return result;
         Directory.CreateDirectory(cacheDirectory);
-        var file = $"msal-{connection.Cloud}-{Guid.Parse(connection.TenantId):N}-{Guid.Parse(connection.ClientId):N}.cache";
         // The MSAL extension protects the cache with DPAPI on Windows. There is no plaintext fallback.
-        result.cache = await MsalCacheHelper.CreateAsync(new StorageCreationPropertiesBuilder(file, cacheDirectory).Build());
+        result.cache = await MsalCacheHelper.CreateAsync(new StorageCreationPropertiesBuilder(CacheFileName(connection), cacheDirectory).Build());
         result.cache.VerifyPersistence();
         result.cache.RegisterCache(result.app.UserTokenCache);
+        result.cacheFile = Path.Combine(cacheDirectory, CacheFileName(connection));
         return result;
+    }
+
+    private static void RemoveSavedCache(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException($"A saved sign-in could not be removed: {path}. Delete it, then sign in again.", ex);
+        }
+    }
+
+    /// <summary>Signs out, stops saving and deletes the saved sign-in, so no token from this sign-in stays on disk.</summary>
+    public async Task ForgetAsync()
+    {
+        await SignOutAsync();
+        Dispose();
+        if (cacheFile.Length > 0) RemoveSavedCache(cacheFile);
     }
 
     public async Task SignInAsync(CancellationToken ct)
@@ -71,5 +106,9 @@ public sealed class GraphAuthentication : IDisposable
         account = null;
     }
 
-    public void Dispose() => cache?.UnregisterCache(app.UserTokenCache);
+    public void Dispose()
+    {
+        cache?.UnregisterCache(app.UserTokenCache);
+        cache = null;
+    }
 }

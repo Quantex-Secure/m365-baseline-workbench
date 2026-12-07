@@ -1,6 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace M365Baseline.Core;
 
@@ -11,9 +12,11 @@ namespace M365Baseline.Core;
 /// </summary>
 public sealed class PowerShellScubaSession(string scriptDirectory) : IScubaSession
 {
-    private static readonly Regex Done = new(@"\A##M365BASELINE-DONE (-?\d+)##\z", RegexOptions.Compiled);
+    private const string DonePrefix = "##M365BASELINE-DONE ";
     private Process? process;
     private Action<string>? output;
+    // Chosen anew for each process and given only to the script, so a line in ScubaGear's output cannot end a run early.
+    private string marker = "";
 
     public bool Open => process is { HasExited: false };
 
@@ -28,7 +31,7 @@ public sealed class PowerShellScubaSession(string scriptDirectory) : IScubaSessi
             await host.StandardInput.FlushAsync(ct);
             while (await host.StandardOutput.ReadLineAsync(ct) is { } line)
             {
-                if (Done.Match(line) is { Success: true } done) return int.Parse(done.Groups[1].Value);
+                if (TryReadDone(line, marker, out var code)) return code;
                 if (!string.IsNullOrWhiteSpace(line)) onOutput(line);
             }
             Close(); // The script ended without answering, so its sign-ins are gone too.
@@ -47,20 +50,38 @@ public sealed class PowerShellScubaSession(string scriptDirectory) : IScubaSessi
         finally { output = null; }
     }
 
+    /// <summary>A new random marker: 32 hexadecimal characters.</summary>
+    public static string NewMarker() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+
+    /// <summary>True when the line is the end-of-run line for this session's marker, with the run's exit code.</summary>
+    public static bool TryReadDone(string line, string marker, out int code)
+    {
+        code = 0;
+        var prefix = DonePrefix + marker + " ";
+        if (marker.Length == 0 || !line.StartsWith(prefix, StringComparison.Ordinal) || !line.EndsWith("##", StringComparison.Ordinal) || line.Length < prefix.Length + 3) return false;
+        return int.TryParse(line.AsSpan(prefix.Length, line.Length - prefix.Length - 2), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out code);
+    }
+
+    public static ProcessStartInfo StartInfo(string script, string marker)
+    {
+        // A visible console is required: Microsoft's sign-in windows attach to it.
+        var start = new ProcessStartInfo(PowerShellPaths.Windows)
+        {
+            UseShellExecute = false, CreateNoWindow = false, WorkingDirectory = PowerShellPaths.WorkingDirectory,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var argument in new[] { "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", script, "-Marker", marker }) start.ArgumentList.Add(argument);
+        return start;
+    }
+
     private Process Start()
     {
         if (process is { HasExited: false }) return process;
         Close();
         var script = Path.Combine(scriptDirectory, ScubaCatalog.SessionScript);
         if (!File.Exists(script)) throw new FileNotFoundException("A bundled script is missing from the installation.", script);
-        // A visible console is required: Microsoft's sign-in windows attach to it.
-        var start = new ProcessStartInfo(PowerShellPaths.Windows)
-        {
-            UseShellExecute = false, CreateNoWindow = false,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        foreach (var argument in new[] { "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", script }) start.ArgumentList.Add(argument);
-        var started = new Process { StartInfo = start };
+        var chosen = NewMarker();
+        var started = new Process { StartInfo = StartInfo(script, chosen) };
         started.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) output?.Invoke(e.Data); };
         try { started.Start(); }
         catch (System.ComponentModel.Win32Exception ex)
@@ -69,6 +90,7 @@ public sealed class PowerShellScubaSession(string scriptDirectory) : IScubaSessi
             throw new InvalidOperationException("Windows PowerShell 5.1 could not be started. ScubaGear requires it.", ex);
         }
         started.BeginErrorReadLine();
+        marker = chosen;
         return process = started;
     }
 
@@ -79,6 +101,7 @@ public sealed class PowerShellScubaSession(string scriptDirectory) : IScubaSessi
         catch (InvalidOperationException) { /* already exited */ }
         process.Dispose();
         process = null;
+        marker = "";
     }
 
     public void Dispose() => Close();

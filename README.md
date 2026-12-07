@@ -11,7 +11,7 @@ The app is not affiliated with or endorsed by Microsoft or CISA.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-## Status of version 1.3.2
+## Status of version 1.3.3
 
 Read this before relying on the app.
 
@@ -24,7 +24,7 @@ Read this before relying on the app.
 | Teams policies part (PowerShell module) | No |
 | Compare to SCuBA, both sign-in methods | Simulated only |
 | Restore to new tenant | Simulated only |
-| Installer | Built, signed and its contents checked; not yet installed on a clean PC |
+| Installer, including the permissions it sets on the install folder | Built, signed and its contents checked; not yet installed on a clean PC |
 
 Release installers, the app and the bundled scripts are code-signed. To check a download, open the MSI's **Properties → Digital Signatures**. A build made without signing (see [Building from source](#building-from-source)) triggers a Windows SmartScreen warning, and a PowerShell policy of `AllSigned` blocks its scripts.
 
@@ -35,25 +35,48 @@ Known limits: a throttled or very large tenant can leave a part marked "not read
 - Windows 10 or 11, 64-bit. The installer includes .NET; nothing else is needed to start the app.
 - An app registration in the tenant (created by a bundled script, see below).
 - Only for the parts that use them:
-  - **PowerShell 7** with `ExchangeOnlineManagement` (Exchange and Defender part) and `MicrosoftTeams` (Teams policies part), and to run the setup scripts.
+  - **PowerShell 7**, installed in Program Files (the MSI or `winget install Microsoft.PowerShell`; the Microsoft Store version is not used), with `ExchangeOnlineManagement` (Exchange and Defender part) and `MicrosoftTeams` (Teams policies part), and to run the setup scripts.
   - **Windows PowerShell 5.1** with `ScubaGear` (Compare to SCuBA). ScubaGear does not support PowerShell 7.
 
 ## Install
 
 Run `M365BaselineWorkbench-<version>-x64.msi` as an administrator. The wizard shows the licence agreement, then asks where to install. The default is `C:\Program Files\M365 Baseline Workbench`; choose another drive if your organisation does not allow applications on the operating system drive. It installs for all users and adds a Start menu entry. A newer installer replaces an older one and goes to the folder chosen the first time. To move an existing install, uninstall it first.
 
-Choose a folder that only administrators can change. The app runs the PowerShell scripts in its `scripts` subfolder, so a folder ordinary users can write to would let them alter what it runs.
+Whatever folder you choose, the installer sets its permissions so that only administrators can change it and other users can only read and run it. The app runs the PowerShell scripts in its `scripts` subfolder with your sign-in, so this matters most on a data drive, where new folders usually let every user write. Because those permissions replace the folder's own, the install folder must be the app's own folder and be named `M365 Baseline Workbench`, for example `D:\Apps\M365 Baseline Workbench`. A drive on its own or a shared folder such as `D:\Apps` is refused. A 1.3.2 install in a folder with another name must be uninstalled before installing this version. If the folder's permissions are loosened later, the app warns at start.
+
+On a drive other than the system drive, the folder above the app's folder matters too. If ordinary users can create, rename or delete folders there, one of them could replace the app's folder with their own, so the installer checks before it writes anything and refuses:
+
+- a folder that already exists and is not empty (other than the folder an earlier version of this app is installed in), is owned by an ordinary user, or is a junction or other link;
+- a location where anyone other than administrators can create, rename or delete folders, or change permissions. New folders on a data drive usually allow this.
+
+`C:\Program Files` always passes. A folder made in File Explorer on a data drive does not: it inherits the drive's permissions, which let every user create folders, and it may be owned by the person who made it. To prepare a parent folder on another drive, run these in an elevated PowerShell window, then install into `D:\Apps\M365 Baseline Workbench`:
+
+```powershell
+New-Item -ItemType Directory D:\Apps
+```
+
+```powershell
+icacls D:\Apps /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"
+```
+
+```powershell
+icacls D:\Apps /setowner "*S-1-5-32-544"
+```
+
+The same check applies when upgrading. An earlier version installed on a data drive, in a folder that ordinary users can change or under a parent folder they can change, is not upgraded in place: the installer says which folder is the problem and changes nothing. Uninstall the earlier version, prepare the parent folder as above, and install again. Saved connections, backups and logs are kept; they are not stored in the install folder.
+
+Only SYSTEM, Administrators and TrustedInstaller count as administrators for this check. Permissions for any other group on that folder, including a domain administrators group, are treated as ordinary users and refused. The refusal message names the folder and the account or group concerned. After copying the files, the installer makes Administrators their owner.
 
 Unattended install to a chosen folder:
 
 ```powershell
-msiexec /i M365BaselineWorkbench-1.3.2-x64.msi INSTALLFOLDER="D:\Apps\M365 Baseline Workbench" /qn
+msiexec /i M365BaselineWorkbench-1.3.3-x64.msi INSTALLFOLDER="D:\Apps\M365 Baseline Workbench" /qn
 ```
 
 The source code this installer was built from is in `M365BaselineWorkbench-<version>-source.zip`, for security review. To check the download, compare it with the `.sha256` file:
 
 ```powershell
-Get-FileHash .\M365BaselineWorkbench-1.3.2-x64.msi -Algorithm SHA256
+Get-FileHash .\M365BaselineWorkbench-1.3.3-x64.msi -Algorithm SHA256
 ```
 
 Uninstall from **Settings → Apps → Installed apps**. Uninstalling leaves each person's saved settings, logs and restore journals in place (see [Where things are kept](#where-things-are-kept)).
@@ -201,8 +224,8 @@ Everything the app saves for itself is under the signed-in Windows user's `%LOCA
 
 | Folder | Contents |
 | --- | --- |
-| `Connections` | Saved tenant and client IDs and the sign-in token cache, protected with Windows DPAPI for that user |
-| `Logs` | One text file per day: what was run, by which account, counts and every error in full. No tokens and no tenant content |
+| `Connections` | Saved tenant and client IDs and the Connection page's sign-in token cache, protected with Windows DPAPI for that user. The Restore page's sign-in is never saved; it ends when the app closes |
+| `Logs` | One text file per day: what was run, by which account, counts and every error in full. No tokens. It does hold tenant IDs, account names, folder paths, the names of objects a restore created and the output of the PowerShell scripts, so treat it as internal. Files older than 90 days are deleted |
 | `RestoreJournals` | One file per restore, listing each object it tried to create and the result |
 
 The sidebar has **Open today's log** and **Open log folder**. Backups and ScubaGear reports go only to the folders you pick.
@@ -212,7 +235,32 @@ The sidebar has **Open today's log** and **Open log folder**. Backups and ScubaG
 - Reading uses GET requests only. Redirects are refused, and paging links are followed only on the configured Microsoft Graph host and path.
 - The only code that changes a tenant is the restore, and it can only create conditional access policies, named locations and authentication strengths and define authentication contexts.
 - The Graph sign-in, the Exchange sign-in, the Teams sign-in and ScubaGear's sign-ins are separate. Pick the same tenant in each. The SCuBA page warns when results are for a different tenant than the Connection page.
-- Bundled scripts run with a process-scoped `RemoteSigned` execution policy from the install folder, which only administrators can change. An organisation policy that blocks unsigned local scripts will block the Exchange, Teams and SCuBA features.
+- Bundled scripts run with a process-scoped `RemoteSigned` execution policy from the install folder, which the installer limits to administrators. An organisation policy that blocks unsigned local scripts will block the Exchange, Teams and SCuBA features.
+- PowerShell is started only by its full path under Windows or Program Files. PowerShell 7 installed anywhere else is not used.
+- Each script writes one line to the log saying which copy of `ExchangeOnlineManagement`, `MicrosoftTeams` or `ScubaGear` it loaded, from which folder, and whether its signature is valid. `ExchangeOnlineManagement` and `MicrosoftTeams` are used only with a valid Microsoft signature. `ScubaGear` is not used if it was changed after it was signed, and a warning is shown if it is not signed. The check runs after the module is loaded, so it does not stop code in a replaced module from starting; install the modules for all users, as an administrator, so no user-writable copy can be picked up.
+- The Connection page is for reading. It refuses an app registration that has been granted permission to change the tenant and does not save that sign-in; the Restore page is the only place such an app registration is used, and its sign-in is never saved.
+- A restore is refused when the backup's tenant ID matches the target, and also when any policy, named location or custom authentication strength in the backup already exists in the target.
+- Backups, logs and restore journals are plain files, not encrypted. Keep backups somewhere access-controlled. The hashes in a backup's manifest detect damage, not deliberate editing by someone who can write to the folder.
+- The app registration can be narrowed. `New-AppRegistration.ps1 -Permission` takes a subset of the built-in read permissions; for conditional access alone, `Policy.Read.All`, `Policy.Read.ConditionalAccess` and `Directory.Read.All` are enough. Parts whose permission is missing show as not available.
+
+## Accessibility
+
+The app is built from standard Windows controls and is meant to be usable by keyboard and with a screen reader.
+
+- **Keyboard:** every function can be reached with Tab, Shift+Tab, the arrow keys, Space and Enter. Tab order follows the layout: the sidebar first, then the page from top to bottom. While a read, backup, comparison or restore runs, focus moves to **Cancel**. After **Sign out**, focus moves to the sign-in button.
+- **Screen readers:** fields, lists, grids and checkboxes have names, page and section titles are headings, and status messages, progress and errors are announced. An invalid entry names its field and moves focus to it.
+- **Contrast and colour:** the app follows a Windows contrast theme when one is on. Results are never shown by colour alone; each has its word (Pass, Fail, Warning).
+- **Text size:** the app follows **Settings → Accessibility → Text size** and Windows display scaling. The window can be made as small as 720 by 480 and scrolls when it is.
+- **No time limits, sound or animation.**
+
+Known limits:
+
+- This version has been checked by automated tests of the interface, not yet by a person using Narrator, NVDA or JAWS, a contrast theme, or the keyboard alone.
+- The font is fixed (Segoe UI); the Windows font setting is not followed.
+- The installer is the standard Windows Installer wizard. To install without it, use the unattended command under [Install](#install).
+- Microsoft's sign-in page, the PowerShell windows that Exchange, Teams and ScubaGear sign in through, and ScubaGear's HTML report are not part of this app.
+
+The Section 508 conformance report (VPAT 2.5) and the security report for this version are in the [docs](docs) folder.
 
 ## Troubleshooting
 

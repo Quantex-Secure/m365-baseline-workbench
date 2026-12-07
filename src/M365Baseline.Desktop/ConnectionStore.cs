@@ -8,9 +8,6 @@ namespace M365Baseline.Desktop;
 /// <summary>How the Compare page signs ScubaGear in. The thumbprint identifies a certificate; it is not the key.</summary>
 public sealed record ScubaSignIn(bool UseCertificate, string AppId, string Thumbprint, string Organization);
 
-/// <summary>Small per-user choices that are not connection details.</summary>
-public sealed record Preferences(bool MysteryMode);
-
 /// <summary>Saves connection details for the current Windows user, protected with DPAPI. No secrets are stored here.</summary>
 public sealed class ConnectionStore(string? directory = null)
 {
@@ -23,8 +20,6 @@ public sealed class ConnectionStore(string? directory = null)
     public void SaveRestore(GraphConnection connection) => Write("restore.dat", connection);
     public ScubaSignIn? LoadScuba() => Read<ScubaSignIn>("scuba.dat");
     public void Save(ScubaSignIn signIn) => Write("scuba.dat", signIn);
-    public Preferences? LoadPreferences() => Read<Preferences>("preferences.dat");
-    public void Save(Preferences preferences) => Write("preferences.dat", preferences);
 
     private T? Read<T>(string name) where T : class
     {
