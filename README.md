@@ -24,7 +24,7 @@ Read this before relying on the app.
 | Teams policies part (PowerShell module) | No |
 | Compare to SCuBA, both sign-in methods | Simulated only |
 | Restore to new tenant | Simulated only |
-| Installer, including the permissions it sets on the install folder | Built, signed and its contents checked; not yet installed on a clean PC |
+| Installer, including the permissions it sets on the install folder | Built, signed and its contents checked. Installed to Program Files on one Windows 11 PC and the permissions and file ownership confirmed; not yet installed on a clean PC or on a data drive |
 
 Release installers, the app and the bundled scripts are code-signed. To check a download, open the MSI's **Properties → Digital Signatures**. A build made without signing (see [Building from source](#building-from-source)) triggers a Windows SmartScreen warning, and a PowerShell policy of `AllSigned` blocks its scripts.
 
